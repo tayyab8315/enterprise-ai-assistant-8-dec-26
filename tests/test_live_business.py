@@ -104,8 +104,13 @@ def test_business_workflow_real_engine(live):
     assert run(f"WITH x AS (SELECT id FROM {parent}) SELECT COUNT(*) AS total FROM x").data_rows == ((2,),)
     assert run(f"SELECT id, ROW_NUMBER() OVER (ORDER BY amount DESC) AS rn FROM {parent} ORDER BY id").data_rows == ((1,2),(2,1))
     assert run(f"SELECT id FROM {parent} WHERE id IN (SELECT parent_id FROM {child})").data_rows == ((1,),)
-    assert run(f"SELECT hidden FROM {parent}").status == "access_denied"
-    assert run(f"SELECT owner FROM {parent}").status == "access_denied"
+    for column in ("hidden", "owner", "nonexistent"):
+        denied = run(f"SELECT {column} FROM {parent}")
+        assert denied.status == "unavailable"
+        assert denied.error_code == "unknown_or_ambiguous_column"
+        assert not denied.data_rows and not denied.answer
+    denied = run(f"SELECT p.hidden FROM {parent} p")
+    assert denied.status == "access_denied" and not denied.data_rows and not denied.answer
     assert run(f"SELECT id FROM {parent} WHERE id=999").data_rows == ()
     assert run(f"DELETE FROM {parent}").status == "unavailable"
     with pools.connect(db,ctx) as conn:
