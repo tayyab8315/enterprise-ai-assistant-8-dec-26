@@ -69,3 +69,38 @@ def test_catalog_does_not_silently_broaden_stale_policy():
     assert catalog.tables == ()
     assert catalog.unavailable_tables == (table.name,)
     engine.dispose()
+
+
+def test_catalog_cache_isolated_by_user_and_policy(monkeypatch):
+    from contextlib import contextmanager
+    from sqlalchemy.engine import make_url
+    from enterprise_assistant import catalog as module
+
+    engine, table, ctx = fixture()
+    other = ctx.model_copy(update={"user_id": uuid4()})
+    policy = {table.name: Grant(table_name=table.name, columns=("id",), row_policy={"mode": "all"})}
+    monkeypatch.setattr(module, "load_grants", lambda db, context: policy.copy())
+    monkeypatch.setattr(module, "load_definitions", lambda db, context, grants: ())
+    monkeypatch.setattr(module, "resolve_database_url", lambda db, context: make_url("mysql+pymysql://readonly:fake@host/db"))
+
+    class Pools:
+        calls = 0
+        @contextmanager
+        def connect(self, db, context):
+            self.calls += 1
+            with engine.connect() as connection:
+                yield connection
+
+    pools = Pools()
+    service = module.CatalogService(pools)
+    assert service.get(None, ctx).tables
+    assert service.get(None, ctx).tables
+    assert pools.calls == 1
+    assert service.get(None, other).tables
+    assert pools.calls == 2
+    assert service.get(None, ctx, refresh=True).tables
+    assert pools.calls == 3
+    policy.clear()
+    assert service.get(None, ctx).tables == ()
+    assert pools.calls == 3
+    engine.dispose()

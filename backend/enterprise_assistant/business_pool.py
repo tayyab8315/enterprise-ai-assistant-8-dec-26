@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from .contracts import TenantContext
+from .business_policy import live_role
 from .resources import ResourceUnavailable, resolve_database_url
 
 
@@ -21,6 +22,7 @@ class BusinessPools:
         self._lock = RLock()
 
     def _get(self, db: Session, context: TenantContext):
+        live_role(db, context)
         url = resolve_database_url(db, context)
         key = (context.tenant_id, context.database_id)
         with self._lock:

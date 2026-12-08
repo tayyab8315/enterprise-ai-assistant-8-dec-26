@@ -1,5 +1,6 @@
 """Discover authorized schema without sampling business records."""
 from collections import OrderedDict
+from hashlib import sha256
 from threading import RLock
 from time import monotonic
 
@@ -10,7 +11,8 @@ from sqlalchemy.orm import Session
 
 from .business_policy import Definition, Grant, load_definitions, load_grants
 from .contracts import StrictModel, TenantContext
-from .resources import ResourceUnavailable
+from .resources import ResourceUnavailable, resolve_database_url
+from .security import AuthorizationFailed
 
 
 class ColumnInfo(StrictModel):
@@ -92,7 +94,11 @@ class CatalogService:
     def get(self, db: Session, context: TenantContext, *, refresh=False) -> Catalog:
         grants = load_grants(db, context)
         definitions = load_definitions(db, context, grants)
-        key = (context.tenant_id, context.database_id, context.user_id,
+        # Include a one-way connection configuration fingerprint to avoid using
+        # old catalog entries after credential or database endpoint rotation.
+        fingerprint = (sha256(resolve_database_url(db, context).render_as_string(
+            hide_password=False).encode()).hexdigest() if grants else None)
+        key = (context.tenant_id, context.database_id, context.user_id, fingerprint,
                tuple(g.model_dump_json() for _, g in sorted(grants.items())),
                tuple(d.model_dump_json() for d in definitions))
         with self._lock:
@@ -110,7 +116,6 @@ class CatalogService:
             raise ResourceUnavailable("Schema discovery unavailable") from None
         # Don't publish a catalog if authorization changed during discovery.
         if grants != load_grants(db, context) or definitions != load_definitions(db, context, grants):
-            from .security import AuthorizationFailed
             raise AuthorizationFailed()
         with self._lock:
             self._cache[key] = (monotonic() + self.ttl, result)

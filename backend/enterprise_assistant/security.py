@@ -51,6 +51,7 @@ def resolve_context(db: Session, user_id: UUID) -> TenantContext:
         .join(Role, (Role.id == User.role_id) & (Role.tenant_id == User.tenant_id))
         .join(TenantResources, TenantResources.tenant_id == User.tenant_id)
         .where(User.id == user_id, User.active.is_(True), Tenant.active.is_(True))
+        .execution_options(populate_existing=True)
     )
     row = db.execute(statement).one_or_none()
     if row is None:

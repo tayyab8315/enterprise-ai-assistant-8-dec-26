@@ -67,7 +67,7 @@ def live_role(db: Session, context: TenantContext) -> UUID:
     if current != context:
         raise AuthorizationFailed()
     require_permission(current, "database:read")
-    user = db.get(User, current.user_id)
+    user = db.get(User, current.user_id, populate_existing=True)
     if user is None or user.tenant_id != current.tenant_id:
         raise AuthorizationFailed()
     return user.role_id
@@ -78,7 +78,7 @@ def load_grants(db: Session, context: TenantContext) -> dict[str, Grant]:
     rows = db.scalars(select(TableGrant).where(
         TableGrant.tenant_id == context.tenant_id,
         TableGrant.database_id == context.database_id,
-        TableGrant.role_id == role_id))
+        TableGrant.role_id == role_id).execution_options(populate_existing=True))
     try:
         return {row.table_name: Grant(table_name=row.table_name, columns=row.columns,
                     row_policy=row.row_policy) for row in rows}
@@ -93,7 +93,7 @@ def load_definitions(db: Session, context: TenantContext,
         raise AuthorizationFailed()
     rows = db.scalars(select(ApprovedDefinition).where(
         ApprovedDefinition.tenant_id == context.tenant_id,
-        ApprovedDefinition.database_id == context.database_id))
+        ApprovedDefinition.database_id == context.database_id).execution_options(populate_existing=True))
     definitions = []
     for row in rows:
         grant = grants.get(row.table_name)
