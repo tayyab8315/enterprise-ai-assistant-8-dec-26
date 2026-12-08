@@ -109,8 +109,11 @@ def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
     @app.middleware("http")
     async def no_chat_cache(request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith(("/chat/", "/admin/")):
+        if request.url.path.startswith(("/chat/", "/admin/", "/auth/")):
             response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Frame-Options"] = "DENY"
         return response
 
     @app.exception_handler(RequestValidationError)

@@ -41,3 +41,24 @@ def test_live_redis_atomic_limits():
         assert exc.value.status_code == 429
     finally:
         client.close()
+
+
+def test_live_redis_concurrency_slots():
+    url = os.getenv("CI_REDIS_URL")
+    if not url:
+        pytest.skip("Disposable Redis not configured")
+    from redis import Redis
+    from enterprise_assistant.rate_limit import concurrency_slot
+    client = Redis.from_url(url, socket_timeout=2)
+    try:
+        limiter = RateLimiter(client,str(uuid4()))
+        subject = str(uuid4())
+        with concurrency_slot(limiter,"integration",subject,1,10):
+            with pytest.raises(HTTPException) as exc:
+                with concurrency_slot(limiter,"integration",subject,1,10):
+                    pass
+            assert exc.value.status_code == 429
+        with concurrency_slot(limiter,"integration",subject,1,10):
+            pass
+    finally:
+        client.close()

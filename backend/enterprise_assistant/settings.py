@@ -55,3 +55,7 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = False
     login_requests_per_minute: int = Field(default=10, ge=1, le=1000)
     user_requests_per_minute: int = Field(default=30, ge=1, le=1000)
+
+    tenant_concurrent_turns: int = Field(default=8, ge=1, le=100)
+    user_concurrent_turns: int = Field(default=1, ge=1, le=10)
+    concurrency_lease_seconds: int = Field(default=900, ge=600, le=3600)

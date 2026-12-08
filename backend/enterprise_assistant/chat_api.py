@@ -2,6 +2,7 @@
 import csv
 from time import monotonic
 from .telemetry import chat_event
+from .rate_limit import concurrency_slot
 from io import StringIO
 from typing import Literal
 from uuid import UUID
@@ -148,7 +149,13 @@ def ask(conversation_id: UUID, body: TurnRequest, request: Request,
         scope = live_scope(db, tenant)
         q = Question(request_id=body.request_id, conversation_id=conversation_id, text=body.text)
         started = monotonic()
-        outcome, _attempts = service.run(db, tenant, q)
+        settings = request.app.state.rate_settings
+        limiter = request.app.state.rate_limiter
+        with concurrency_slot(limiter, "tenant", str(tenant.tenant_id),
+                              settings.tenant_concurrent_turns, settings.concurrency_lease_seconds):
+            with concurrency_slot(limiter, "user", str(tenant.user_id),
+                                  settings.user_concurrent_turns, settings.concurrency_lease_seconds):
+                outcome, _attempts = service.run(db, tenant, q)
         # Revalidate token/session and authorization immediately before publishing.
         ensure_session(db, tokens, token, tenant)
         if live_scope(db, tenant) != scope:
