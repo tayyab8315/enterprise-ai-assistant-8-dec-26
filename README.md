@@ -2,7 +2,7 @@
 
 Domain-independent multi-tenant AI assistant — LangGraph, dynamic Text-to-SQL and RAG.
 
-**Status: Phase 14 verification and deployment foundation, not production-ready.** Login, logout and current identity are implemented; internal LLM adapters, intent routing and persistent conversation services are implemented; internal restricted SQL workflow is implemented; internal document ingestion and grounded RAG are implemented; opt-in authenticated chat API is implemented; no public upload API is exposed. See [identity setup](docs/identity.md) for PostgreSQL migrations and provisioning.
+**Status: Phase 23 development release candidate; automated fixture CI passed, real acceptance and production deployment pending.** Login, logout and current identity are implemented; internal LLM adapters, intent routing and persistent conversation services are implemented; internal restricted SQL workflow is implemented; internal document ingestion and grounded RAG are implemented; opt-in authenticated chat API is implemented; no public upload API is exposed. See [identity setup](docs/identity.md) for PostgreSQL migrations and provisioning.
 
 ## Local setup (no Docker)
 
@@ -39,3 +39,5 @@ Use original authorized business databases, keep application data separate, neve
 - Operational telemetry and Redis limits: [docs/observability.md](docs/observability.md)
 
 - CI and deployment gates: [docs/production-readiness.md](docs/production-readiness.md)
+
+- Final acceptance and native deployment templates: [docs/final-acceptance.md](docs/final-acceptance.md)
