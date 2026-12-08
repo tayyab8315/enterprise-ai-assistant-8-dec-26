@@ -7,6 +7,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from .auth_api import router
+from .business_pool import BusinessPools
+from .catalog import CatalogService
 from .database import application_engine, session_factory
 from .security import TokenService
 from .settings import Settings
@@ -20,20 +22,26 @@ def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
     secret = settings.jwt_secret.get_secret_value() if settings.jwt_secret else ""
     tokens = TokenService(secret, settings.jwt_ttl_minutes) if secret else None
 
+    pools = BusinessPools()
+    catalog = CatalogService(pools)
+
     @asynccontextmanager
     async def lifespan(app):
         try:
             yield
         finally:
+            pools.close()
             if engine is not None:
                 engine.dispose()
 
-    app = FastAPI(title="Enterprise AI Assistant", version="0.2.0",
+    app = FastAPI(title="Enterprise AI Assistant", version="0.3.0",
                   docs_url=None if settings.app_env == "production" else "/docs",
                   openapi_url=None if settings.app_env == "production" else "/openapi.json",
                   redoc_url=None, lifespan=lifespan)
     app.state.session_factory = factory
     app.state.token_service = tokens
+    app.state.business_pools = pools
+    app.state.catalog_service = catalog
     app.include_router(router)
 
     @app.exception_handler(RequestValidationError)

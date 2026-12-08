@@ -24,6 +24,7 @@ class Tenant(Base):
 
 class TenantResources(Base):
     __tablename__ = "tenant_resources"
+    __table_args__ = (UniqueConstraint("tenant_id", "database_id", name="uq_tenant_resources_tenant_database"),)
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
     database_id: Mapped[UUID] = mapped_column(Uuid, unique=True, default=uuid4, nullable=False)
     document_index_id: Mapped[UUID] = mapped_column(Uuid, unique=True, default=uuid4, nullable=False)

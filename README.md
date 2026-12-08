@@ -2,7 +2,7 @@
 
 Domain-independent multi-tenant AI assistant — LangGraph, dynamic Text-to-SQL and RAG.
 
-**Status: Phase 2 identity foundation, not production-ready.** Login, logout and current identity are implemented; no chat, real LLM, SQL or document retrieval is exposed. See [identity setup](docs/identity.md) for PostgreSQL migrations and provisioning.
+**Status: Phase 3 database intelligence foundation, not production-ready.** Login, logout and current identity are implemented; no chat, real LLM, SQL or document retrieval is exposed. See [identity setup](docs/identity.md) for PostgreSQL migrations and provisioning.
 
 ## Local setup (no Docker)
 
@@ -17,6 +17,7 @@ uvicorn enterprise_assistant.main:app --reload
 
 On Windows, activate with `.venv\Scripts\activate` and use `copy .env.example .env`.
 
+- Business database setup: [docs/business-database.md](docs/business-database.md)
 - Identity setup: [docs/identity.md](docs/identity.md)
 - Liveness: `GET /health/live`
 - Tests: `python -m pytest`
