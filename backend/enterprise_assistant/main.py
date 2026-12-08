@@ -15,6 +15,8 @@ from .llm_gateway import ModelGateway, new_budget
 from .checkpoints import postgres_saver
 from .memory import ConversationService
 from .sql_workflow import SQLWorkflow
+from .rag_workflow import DocumentWorkflow
+from .document_ingest import create_components
 from .prompts import load_prompts
 from .database import application_engine, session_factory
 from .security import TokenService
@@ -36,6 +38,7 @@ def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app):
+        index = None
         try:
             with httpx.Client(trust_env=False, follow_redirects=False,
                               limits=httpx.Limits(max_connections=20, max_keepalive_connections=10)) as client:
@@ -45,17 +48,26 @@ def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
                     max_rows=settings.sql_max_rows, max_repairs=settings.max_repair_attempts,
                     max_schema_chars=settings.sql_max_schema_chars, max_result_chars=settings.sql_max_result_chars)
                 app.state.sql_workflow = sql
+                embeddings = None
+                if settings.rag_enable_external_context:
+                    embeddings, index = create_components(settings)
+                rag = DocumentWorkflow(embeddings, index, app.state.intent_service.gateway, prompts,
+                    enabled=settings.rag_enable_external_context, max_chunks=settings.rag_max_chunks,
+                    top_k=settings.rag_top_k)
+                app.state.document_workflow = rag
                 app.state.conversation_service = ConversationService(app.state.intent_service,
                     lambda: postgres_saver(settings), lambda: new_budget(settings),
                     history_turns=settings.memory_history_turns, history_chars=settings.memory_history_chars,
-                    handler_factory=sql.handlers)
+                    handler_factory=lambda db, budget: {**sql.handlers(db, budget), **rag.handlers(db, budget)})
                 yield
         finally:
+            if index is not None:
+                index.client.close()
             pools.close()
             if engine is not None:
                 engine.dispose()
 
-    app = FastAPI(title="Enterprise AI Assistant", version="0.6.0",
+    app = FastAPI(title="Enterprise AI Assistant", version="0.8.0",
                   docs_url=None if settings.app_env == "production" else "/docs",
                   openapi_url=None if settings.app_env == "production" else "/openapi.json",
                   redoc_url=None, lifespan=lifespan)

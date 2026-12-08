@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from .business_policy import load_definitions, load_grants
 from .context_resolution import HistoryTurn
+from .document_access import document_scope
 from .contracts import Intent, IntentKind, Question, TenantContext
 from .identity import Tenant, User
 from .intent_service import IntentOutcome, IntentService, RouterContext
@@ -32,7 +33,8 @@ def live_scope(db: Session, tenant: TenantContext) -> str:
     definitions = load_definitions(db, tenant, grants) if "database:read" in tenant.permissions else ()
     data = {"tenant": tenant.model_dump(mode="json"), "role": str(user.role_id),
             "grants": [g.model_dump(mode="json") for _, g in sorted(grants.items())],
-            "definitions": [d.model_dump(mode="json") for d in definitions]}
+            "definitions": [d.model_dump(mode="json") for d in definitions],
+            "documents": document_scope(db, tenant) if "documents:read" in tenant.permissions else ()}
     return sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
@@ -74,7 +76,7 @@ def relevant_history(db: Session, tenant: TenantContext, conversation_id: UUID, 
         if row.intent is None or status not in CONTEXT_STATUSES:
             continue
         intent = Intent.model_validate(row.intent)
-        # Document retrieval permissions are not implemented at resource level yet.
+        # The scope includes current visible document versions.
         # Prior retrieved answers are never provided to the model for any source.
         candidates.append(HistoryTurn(turn_id=row.id, question=row.question, intent=intent,
                           status=status, clarification=intent.clarification if status == "clarification" else None))
