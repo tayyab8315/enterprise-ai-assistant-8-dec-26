@@ -53,6 +53,16 @@ def csv_cell(value):
     return value
 
 
+def browser_result(result: WorkflowResult):
+    """Preserve integers outside JavaScript's exact integer range on the wire."""
+    payload = result.model_dump(mode="json")
+    payload["data_rows"] = [
+        [str(v) if type(v) is int and abs(v) > 9007199254740991 else v for v in row]
+        for row in result.data_rows
+    ]
+    return payload
+
+
 def export_csv(result: WorkflowResult):
     if result.status not in {"ok", "partial"} or not result.data_columns:
         raise HTTPException(409, "No exportable result")
@@ -140,7 +150,7 @@ def ask(conversation_id: UUID, body: TurnRequest, request: Request,
         # No internal prompts, raw SQL, provider traces, checkpoint IDs or keys.
         return {"request_id": body.request_id, "conversation_id": conversation_id,
                 "route": outcome.route, "language": outcome.intent.language if outcome.intent else None,
-                "result": result.model_dump(mode="json")}
+                "result": browser_result(result)}
     except (AuthorizationFailed, AuthenticationFailed):
         db.rollback()
         raise denied() from None
