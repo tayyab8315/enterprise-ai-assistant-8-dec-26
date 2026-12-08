@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .auth_api import router
 from .chat_api import router as chat_router
+from .admin_api import router as admin_router
 from .business_pool import BusinessPools
 from .catalog import CatalogService
 from .intent_service import IntentService
@@ -77,7 +78,7 @@ def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
             if engine is not None:
                 engine.dispose()
 
-    app = FastAPI(title="Enterprise AI Assistant", version="0.10.0",
+    app = FastAPI(title="Enterprise AI Assistant", version="0.12.0",
                   docs_url=None if settings.app_env == "production" else "/docs",
                   openapi_url=None if settings.app_env == "production" else "/openapi.json",
                   redoc_url=None, lifespan=lifespan)
@@ -89,10 +90,13 @@ def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
     if settings.chat_api_enabled:
         app.include_router(chat_router)
 
+    if settings.admin_api_enabled:
+        app.include_router(admin_router)
+
     @app.middleware("http")
     async def no_chat_cache(request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith("/chat/"):
+        if request.url.path.startswith(("/chat/", "/admin/")):
             response.headers["Cache-Control"] = "no-store"
         return response
 

@@ -49,3 +49,5 @@ class Settings(BaseSettings):
 
     writing_allow_external_evidence: bool = False
     chat_api_enabled: bool = False
+
+    admin_api_enabled: bool = False

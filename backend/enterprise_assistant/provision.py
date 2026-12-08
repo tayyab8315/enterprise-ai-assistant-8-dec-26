@@ -21,7 +21,7 @@ def provision(db: Session, slug: str, name: str, username: str, password: str,
         raise ValueError("Invalid username or tenant name")
     if not ENV_PATTERN.fullmatch(secret_env) or dialect not in SUPPORTED:
         raise ValueError("Invalid database registration")
-    if any(p not in {"database:read", "documents:read", "chat:use", "metadata:read"} for p in permissions):
+    if any(p not in {"database:read", "documents:read", "chat:use", "metadata:read", "admin:manage"} for p in permissions):
         raise ValueError("Unsupported initial permission")
     encoded = hash_password(password)
     tenant = Tenant(slug=slug, name=name)
