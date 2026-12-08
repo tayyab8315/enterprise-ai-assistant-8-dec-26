@@ -22,3 +22,10 @@ class Settings(BaseSettings):
 
     jwt_secret: SecretStr | None = None
     jwt_ttl_minutes: int = Field(default=30, ge=1, le=120)
+
+    llm_primary_provider: Literal["openrouter", "gemini"] = "openrouter"
+    llm_allow_fallback: bool = False
+    llm_max_input_chars: int = Field(default=50000, ge=1000, le=200000)
+    llm_max_output_tokens: int = Field(default=2000, ge=100, le=16000)
+    llm_max_reported_tokens: int = Field(default=24000, ge=100, le=200000)
+    intent_prompt_file: str = ""
