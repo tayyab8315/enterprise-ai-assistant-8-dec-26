@@ -63,10 +63,14 @@ def get_token(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)
     return credentials.credentials
 
 
-def current_context(token: str = Depends(get_token), db: Session = Depends(get_db),
+def current_context(request: Request, token: str = Depends(get_token), db: Session = Depends(get_db),
                     service: TokenService = Depends(get_tokens)) -> TenantContext:
     try:
-        return service.authenticate(db, token)[0]
+        ctx = service.authenticate(db, token)[0]
+        limiter = request.app.state.rate_limiter
+        if limiter is not None:
+            limiter.check("user", str(ctx.user_id), request.app.state.rate_settings.user_requests_per_minute)
+        return ctx
     except AuthenticationFailed:
         raise unauthorized() from None
     except AuthorizationFailed:
@@ -74,8 +78,11 @@ def current_context(token: str = Depends(get_token), db: Session = Depends(get_d
 
 
 @router.post("/login", response_model=LoginResponse)
-def login(body: LoginRequest, response: Response, db: Session = Depends(get_db),
+def login(body: LoginRequest, response: Response, request: Request, db: Session = Depends(get_db),
           service: TokenService = Depends(get_tokens)):
+    limiter = request.app.state.rate_limiter
+    if limiter is not None:
+        limiter.check("login", request.client.host if request.client else "unknown", request.app.state.rate_settings.login_requests_per_minute)
     try:
         token, context = service.login(db, body.username, body.password.get_secret_value())
     except (AuthenticationFailed, AuthorizationFailed):

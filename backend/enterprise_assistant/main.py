@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
 
 import httpx
+from redis import Redis
+from .rate_limit import RateLimiter
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -35,6 +37,13 @@ def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
     secret = settings.jwt_secret.get_secret_value() if settings.jwt_secret else ""
     tokens = TokenService(secret, settings.jwt_ttl_minutes) if secret else None
 
+    if settings.app_env == "production" and not settings.rate_limit_enabled:
+        raise ValueError("Production requires rate limiting")
+    redis_client = None
+    if settings.rate_limit_enabled:
+        if not settings.redis_url or not secret:
+            raise ValueError("Rate limiting requires Redis and JWT secret")
+        redis_client = Redis.from_url(settings.redis_url.get_secret_value(), socket_timeout=2, socket_connect_timeout=2)
     pools = BusinessPools()
     catalog = CatalogService(pools)
 
@@ -74,14 +83,18 @@ def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
         finally:
             if index is not None:
                 index.client.close()
+            if redis_client is not None:
+                redis_client.close()
             pools.close()
             if engine is not None:
                 engine.dispose()
 
-    app = FastAPI(title="Enterprise AI Assistant", version="0.12.0",
+    app = FastAPI(title="Enterprise AI Assistant", version="0.13.0",
                   docs_url=None if settings.app_env == "production" else "/docs",
                   openapi_url=None if settings.app_env == "production" else "/openapi.json",
                   redoc_url=None, lifespan=lifespan)
+    app.state.rate_limiter = RateLimiter(redis_client, secret) if redis_client is not None else None
+    app.state.rate_settings = settings
     app.state.session_factory = factory
     app.state.token_service = tokens
     app.state.business_pools = pools

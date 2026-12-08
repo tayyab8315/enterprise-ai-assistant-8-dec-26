@@ -1,0 +1,9 @@
+# Phase 13 — operational telemetry and rate limits
+
+Apply alembic upgrade head. Chat events record route, result status, elapsed milliseconds, configured model, provider attempts, reported tokens/cost and prompt version in the same application transaction as the conversation. Administrative successful mutations record action and actor in their transaction. No question, answer, SQL, documents, credentials, raw exception or request body is recorded by this telemetry layer. Existing conversation/checkpoint storage is separate and still contains sensitive data. Failed transactions do not produce durable events.
+
+GET /admin/performance returns tenant-only summaries over the latest 500 events in seven days, including coverage/truncation and unknown usage counts. Cost is provider-reported, not a billing estimate or enforced monetary budget. The dashboard displays these summaries. SQL text, detailed node timings, retrieval diagnostics and immutable external audit storage remain pending.
+
+Set RATE_LIMIT_ENABLED=true and REDIS_URL to a private Redis instance. Production requires enabled rate limiting and a configured Redis URL. Fixed windows limit login by observed client IP and authenticated chat/admin calls by user ID; keys use HMAC and expire. Configure trusted reverse proxies explicitly; forwarded headers are not independently trusted by this layer. Redis failure rejects protected requests. Fixed windows allow boundary bursts and are not a concurrency limiter. Redis is not yet a schema cache. Use separate Redis deployments or unique JWT secrets for independent environments. No live Redis or full-stack acceptance is claimed.
+
+Disable verbose HTTP/SQL logging and configure proxy body limits, TLS, retention, backup, and access controls. Operational metadata contains user IDs and must be protected. Audit completeness, denied-action recording, retention jobs, distributed concurrency limits and real performance benchmarks remain pending.

@@ -8,6 +8,7 @@ from sqlalchemy import select, delete, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .telemetry import admin_event, recent_events, summarize
 from .auth_api import current_context, get_db
 from .contracts import StrictModel, TenantContext
 from .identity import Tenant, TenantResources, User, Role, LoginSession, utcnow
@@ -109,6 +110,7 @@ def overview(db: Session = Depends(get_db), ctx: TenantContext = Depends(admin_c
 @router.post("/company")
 def rename(body: CompanyName, db: Session = Depends(get_db), ctx: TenantContext = Depends(admin_context)):
     lock_tenant(db, ctx).name = body.name
+    admin_event(db, ctx, "admin.rename")
     commit(db)
     return {"updated": True}
 
@@ -118,6 +120,7 @@ def create_role(body: RoleInput, db: Session = Depends(get_db), ctx: TenantConte
     lock_tenant(db, ctx)
     row = Role(tenant_id=ctx.tenant_id, name=body.name, permissions=sorted(set(body.permissions)))
     db.add(row)
+    admin_event(db, ctx, "admin.create_role")
     commit(db)
     return {"id": row.id}
 
@@ -132,6 +135,7 @@ def create_user(body: UserInput, db: Session = Depends(get_db), ctx: TenantConte
     row = User(tenant_id=ctx.tenant_id, username=username, role_id=body.role_id,
                password_hash=hash_password(body.password.get_secret_value()), active=True)
     db.add(row)
+    admin_event(db, ctx, "admin.create_user")
     commit(db)
     return {"id": row.id}
 
@@ -145,6 +149,7 @@ def change_user(id: UUID, body: UserChange, db: Session = Depends(get_db), ctx: 
     user.role_id, user.active = body.role_id, body.active
     db.execute(update(LoginSession).where(LoginSession.user_id == user.id,
         LoginSession.revoked_at.is_(None)).values(revoked_at=utcnow()))
+    admin_event(db, ctx, "admin.change_user")
     commit(db)
     return {"updated": True}
 
@@ -169,6 +174,7 @@ def replace_grants(id: UUID, body: GrantsInput, request: Request, db: Session = 
     for g in body.grants:
         db.add(TableGrant(tenant_id=ctx.tenant_id, database_id=ctx.database_id, role_id=id,
             table_name=g.table_name, columns=list(g.columns), row_policy=g.row_policy.model_dump(mode="json")))
+    admin_event(db, ctx, "admin.replace_grants")
     commit(db)
     request.app.state.catalog_service.invalidate(ctx.tenant_id, ctx.database_id)
     return {"updated": True}
@@ -194,6 +200,7 @@ def replace_definitions(body: DefinitionInput, request: Request, db: Session = D
         db.add(ApprovedDefinition(tenant_id=ctx.tenant_id, database_id=ctx.database_id,
             table_name=d.table_name, name=d.name, description=d.description,
             required_columns=list(d.required_columns), version=d.version))
+    admin_event(db, ctx, "admin.replace_definitions")
     commit(db)
     request.app.state.catalog_service.invalidate(ctx.tenant_id, ctx.database_id)
     return {"updated": True}
@@ -206,6 +213,7 @@ def revoke_document(id: UUID, db: Session = Depends(get_db), ctx: TenantContext 
     if doc.index_id != ctx.document_index_id:
         raise HTTPException(404, "Resource not found")
     doc.active = False
+    admin_event(db, ctx, "admin.revoke_document")
     commit(db)
     return {"updated": True}
 
@@ -238,5 +246,12 @@ def replace_document_roles(id: UUID, body: DocumentRoles, db: Session = Depends(
     db.flush()
     for rid in set(body.role_ids):
         db.add(DocumentGrant(tenant_id=ctx.tenant_id, document_id=id, role_id=rid))
+    admin_event(db, ctx, "admin.replace_document_roles")
     commit(db)
     return {"updated": True}
+
+
+@router.get('/performance')
+def performance(db: Session = Depends(get_db), ctx: TenantContext = Depends(admin_context)):
+    lock_tenant(db, ctx)
+    return summarize(recent_events(db, ctx))

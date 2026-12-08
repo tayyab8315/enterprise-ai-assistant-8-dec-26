@@ -1,5 +1,7 @@
 """Opt-in authenticated chat API. No client-selected tenant, SQL or graph state."""
 import csv
+from time import monotonic
+from .telemetry import chat_event
 from io import StringIO
 from typing import Literal
 from uuid import UUID
@@ -138,12 +140,14 @@ def ask(conversation_id: UUID, body: TurnRequest, request: Request,
     try:
         scope = live_scope(db, tenant)
         q = Question(request_id=body.request_id, conversation_id=conversation_id, text=body.text)
+        started = monotonic()
         outcome, _attempts = service.run(db, tenant, q)
         # Revalidate token/session and authorization immediately before publishing.
         ensure_session(db, tokens, token, tenant)
         if live_scope(db, tenant) != scope:
             raise AuthorizationFailed()
         result = outcome.result
+        chat_event(db, tenant, outcome, _attempts, round((monotonic()-started)*1000))
         db.commit()
         if body.response_format == "csv":
             return export_csv(result)

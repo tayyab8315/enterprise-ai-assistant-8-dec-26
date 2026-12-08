@@ -51,3 +51,7 @@ class Settings(BaseSettings):
     chat_api_enabled: bool = False
 
     admin_api_enabled: bool = False
+
+    rate_limit_enabled: bool = False
+    login_requests_per_minute: int = Field(default=10, ge=1, le=1000)
+    user_requests_per_minute: int = Field(default=30, ge=1, le=1000)
