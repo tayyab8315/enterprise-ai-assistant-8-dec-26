@@ -77,8 +77,6 @@ def test_group_distinct_and_order(sample):
     "SELECT id FROM fixture_rows INTO OUTFILE '/tmp/test'",
     "SELECT id FROM fixture_rows FOR UPDATE",
     "SELECT id FROM fixture_rows UNION SELECT id FROM fixture_details",
-    "WITH x AS (SELECT id FROM fixture_rows) SELECT id FROM x",
-    "SELECT id FROM fixture_rows WHERE id IN (SELECT id FROM fixture_details)",
 ])
 def test_unsafe_or_unsupported_queries_fail_closed(sample, sql):
     with pytest.raises((QueryRejected, AuthorizationFailed)):
@@ -93,3 +91,37 @@ def test_bound_values_and_row_cap(sample):
     assert query.probe_limit == 2
     limited = compile_query(sample, "SELECT id FROM fixture_rows LIMIT 1", max_rows=1)
     assert limited.probe_limit == 1
+
+
+def test_cte_aggregate_keeps_row_policy(sample):
+    assert run(sample, "WITH x AS (SELECT id, amount FROM fixture_rows) SELECT SUM(amount) AS total FROM x") == [(12,)]
+
+
+def test_derived_query_and_in_subquery(sample):
+    assert run(sample, "SELECT x.id FROM (SELECT id FROM fixture_rows) AS x ORDER BY x.id") == [(1,), (2,)]
+    assert run(sample, "SELECT id FROM fixture_rows WHERE id IN (SELECT row_id FROM fixture_details)") == [(1,)]
+
+
+def test_uncorrelated_exists_and_scalar(sample):
+    assert run(sample, "SELECT COUNT(*) AS total FROM fixture_rows WHERE EXISTS (SELECT id FROM fixture_details)") == [(2,)]
+    assert run(sample, "SELECT COUNT(*) AS total FROM fixture_rows WHERE NOT EXISTS (SELECT id FROM fixture_details)") == [(0,)]
+    assert run(sample, "SELECT id FROM fixture_rows WHERE amount > (SELECT AVG(amount) FROM fixture_rows)") == [(2,)]
+
+
+def test_window_uses_authorized_population(sample):
+    assert run(sample, "SELECT id, ROW_NUMBER() OVER (ORDER BY amount DESC) AS rn FROM fixture_rows ORDER BY id") == [(1, 2), (2, 1)]
+
+
+@pytest.mark.parametrize("sql", [
+    "WITH fixture_rows AS (SELECT id FROM fixture_details) SELECT id FROM fixture_rows",
+    "WITH RECURSIVE x AS (SELECT id FROM x) SELECT id FROM x",
+    "WITH x AS (SELECT hidden FROM fixture_rows) SELECT hidden FROM x",
+    "SELECT x.id FROM (SELECT id FROM unapproved_table) AS x",
+    "SELECT id FROM fixture_rows r WHERE EXISTS (SELECT id FROM fixture_details d WHERE d.row_id = r.id)",
+    "SELECT id FROM fixture_rows WHERE id IN (SELECT id, row_id FROM fixture_details)",
+    "SELECT id, ROW_NUMBER() OVER (ORDER BY hidden) AS rn FROM fixture_rows",
+    "SELECT id, SUM(amount) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS n FROM fixture_rows",
+])
+def test_advanced_shapes_fail_closed(sample, sql):
+    with pytest.raises((QueryRejected, AuthorizationFailed)):
+        compile_query(sample, sql)
