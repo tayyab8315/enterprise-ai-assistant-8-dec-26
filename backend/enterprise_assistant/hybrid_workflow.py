@@ -1,6 +1,5 @@
 """Hybrid retrieval: separate source execution, scoped dependency and verified synthesis."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
 import json
 from typing import Literal
 
@@ -16,6 +15,7 @@ from .sql_workflow import md
 
 class HybridPlan(StrictModel):
     mode: Literal["independent", "database_first", "documents_first"]
+    requires_synthesis: bool = True
     database: Intent
     documents: Intent
     database_label: str = Field(min_length=1, max_length=120)
@@ -132,7 +132,7 @@ class HybridWorkflow:
         return result
 
     def parallel(self, db, budget, question, plan, tenant, scope):
-        reserve = 2 if self.allow_cross_source else 0
+        reserve = 2 if self.allow_cross_source and plan.requires_synthesis else 0
         left, right = split_budget(budget, reserve=reserve)
         def worker(child, intent):
             # SQLAlchemy sessions are not thread-safe. Each branch owns a fresh one.
@@ -156,7 +156,7 @@ class HybridWorkflow:
         first_intent, second_intent = (plan.database, plan.documents) if db_first else (plan.documents, plan.database)
         first = self.invoke_source(db, budget, question, first_intent, tenant, scope)
         second = WorkflowResult(status="unavailable", error_code="hybrid_dependency_unavailable")
-        if usable(first) and first.status == "ok":
+        if self.allow_cross_source and usable(first) and first.status == "ok":
             # Never use incomplete evidence as a prerequisite. Explicit external
             # disclosure approval required, independently of source permissions.
             payload = {"question": question.text, "intent": intent.model_dump(mode="json"),
@@ -195,8 +195,6 @@ class HybridWorkflow:
                 schema=HybridReview, budget=budget)
             if not review.approved:
                 raise ModelFailure("hybrid_plan_unverified")
-            if plan.mode != "independent" and not self.allow_cross_source:
-                return WorkflowResult(status="unavailable", error_code="hybrid_dependency_disclosure_not_approved")
             if plan.mode == "independent":
                 database, documents = self.parallel(db, budget, question, plan, tenant, scope)
             else:
@@ -206,7 +204,7 @@ class HybridWorkflow:
             if any(r.status == "access_denied" for r in (database, documents)):
                 return combine(plan, database, documents)
             synthesis = None
-            if self.allow_cross_source and all(usable(r) and r.status == "ok" for r in (database, documents)):
+            if plan.requires_synthesis and self.allow_cross_source and all(usable(r) and r.status == "ok" for r in (database, documents)):
                 evidence = {**payload, "database": source_payload(database), "documents": source_payload(documents)}
                 try:
                     candidate = self.gateway.structured(system=self.prompts.hybrid_synthesis,
@@ -224,9 +222,9 @@ class HybridWorkflow:
             if live_scope(db, tenant) != scope:
                 raise AuthorizationFailed()
             result = combine(plan, database, documents, synthesis)
-            # If an approved cross-source synthesis was attempted but not verified,
-            # preserve individual evidence and explicitly mark the response partial.
-            if self.allow_cross_source and synthesis is None and result.status == "ok":
+            # If a comparison/conclusion is required but no verified synthesis
+            # is available, preserve individual evidence but mark partial.
+            if plan.requires_synthesis and synthesis is None and result.status == "ok":
                 result = result.model_copy(update={"status": "partial",
                     "answer": result.answer + "\n\n" + md(plan.partial_label)})
             return result
