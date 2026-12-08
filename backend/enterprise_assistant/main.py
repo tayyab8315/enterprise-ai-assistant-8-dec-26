@@ -16,6 +16,7 @@ from .checkpoints import postgres_saver
 from .memory import ConversationService
 from .sql_workflow import SQLWorkflow
 from .rag_workflow import DocumentWorkflow
+from .hybrid_workflow import HybridWorkflow
 from .document_ingest import create_components
 from .prompts import load_prompts
 from .database import application_engine, session_factory
@@ -55,10 +56,14 @@ def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
                     enabled=settings.rag_enable_external_context, max_chunks=settings.rag_max_chunks,
                     top_k=settings.rag_top_k)
                 app.state.document_workflow = rag
+                hybrid = HybridWorkflow(sql, rag, app.state.intent_service.gateway, prompts,
+                    session_factory=factory, allow_cross_source=settings.hybrid_allow_cross_source)
+                app.state.hybrid_workflow = hybrid
                 app.state.conversation_service = ConversationService(app.state.intent_service,
                     lambda: postgres_saver(settings), lambda: new_budget(settings),
                     history_turns=settings.memory_history_turns, history_chars=settings.memory_history_chars,
-                    handler_factory=lambda db, budget: {**sql.handlers(db, budget), **rag.handlers(db, budget)})
+                    handler_factory=lambda db, budget: {**sql.handlers(db, budget), **rag.handlers(db, budget),
+                                                        **hybrid.handlers(db, budget)})
                 yield
         finally:
             if index is not None:
@@ -67,7 +72,7 @@ def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
             if engine is not None:
                 engine.dispose()
 
-    app = FastAPI(title="Enterprise AI Assistant", version="0.8.0",
+    app = FastAPI(title="Enterprise AI Assistant", version="0.9.0",
                   docs_url=None if settings.app_env == "production" else "/docs",
                   openapi_url=None if settings.app_env == "production" else "/openapi.json",
                   redoc_url=None, lifespan=lifespan)

@@ -47,6 +47,7 @@ class IntentOutcome(StrictModel):
 REQUIRED = {
     IntentKind.DATABASE: ("database:read",),
     IntentKind.DOCUMENTS: ("documents:read",),
+    IntentKind.COMPANY: ("documents:read",),
     IntentKind.HYBRID: ("database:read", "documents:read"),
     IntentKind.METADATA: ("database:read", "metadata:read"),
 }

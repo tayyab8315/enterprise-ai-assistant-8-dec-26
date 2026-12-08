@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     qdrant_api_key: SecretStr | None = None
     redis_url: SecretStr | None = None
     request_timeout_seconds: int = Field(default=30, ge=1, le=300)
-    max_llm_calls: int = Field(default=6, ge=1, le=30)
+    max_llm_calls: int = Field(default=12, ge=1, le=30)
     max_repair_attempts: int = Field(default=2, ge=0, le=5)
 
     jwt_secret: SecretStr | None = None
@@ -44,3 +44,5 @@ class Settings(BaseSettings):
     rag_max_chunks: int = Field(default=5000, ge=100, le=20000)
     rag_top_k: int = Field(default=8, ge=1, le=20)
     rag_enable_external_context: bool = False
+
+    hybrid_allow_cross_source: bool = False
