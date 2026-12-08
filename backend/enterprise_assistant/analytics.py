@@ -4,8 +4,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from .contracts import StrictModel, WorkflowResult
-from .sql_workflow import md
+from .contracts import StrictModel
 
 
 class AnalysisFailure(Exception):
