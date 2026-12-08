@@ -1,6 +1,6 @@
 # Requirements traceability (SRS v1.0)
 
-Status: enterprise workflows and opt-in chat API foundation. "Partial" means an interface or preliminary component exists, not acceptance.
+Status: React frontend and opt-in chat API foundation. "Partial" means an interface or preliminary component exists, not acceptance.
 
 | SRS sections | Workstream | Status |
 |---|---|---|
@@ -20,3 +20,5 @@ Status: enterprise workflows and opt-in chat API foundation. "Partial" means an 
 | 30 | Final acceptance | Pending |
 
 Next: frontend, admin APIs, observability and deployment/test automation; spreadsheet analysis and live verification remain tracked. No production release until security, real-model accuracy and performance tests pass.
+
+Phase 11: responsive React/TypeScript/Vite login and chat UI, memory-only session, metadata history, Markdown, paginated returned rows, charts and fresh CSV requests. Full history replay, upload/admin APIs, SQL/workflow diagnostics, benchmark dashboard and live browser acceptance remain pending.
