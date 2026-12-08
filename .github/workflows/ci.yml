@@ -50,6 +50,52 @@ jobs:
         with:
           name: backend-test-results
           path: '*-results.xml'
+  business-engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: mysql:8.4
+            dialect: mysql
+          - image: mariadb:11.4
+            dialect: mariadb
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci_fixture_only
+          POSTGRES_DB: assistant_ci
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U ci -d assistant_ci" --health-interval 5s --health-timeout 5s --health-retries 15
+      business:
+        image: ${{ matrix.image }}
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_fixture_only
+          MYSQL_DATABASE: business_ci
+          MYSQL_USER: fixture_writer
+          MYSQL_PASSWORD: ci_writer_fixture_only
+        ports: ['3306:3306']
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 || mariadb-admin ping -h 127.0.0.1" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      APPLICATION_DATABASE_URL: postgresql+psycopg://ci:ci_fixture_only@127.0.0.1:5432/assistant_ci
+      CI_APPLICATION_DATABASE_URL: postgresql+psycopg://ci:ci_fixture_only@127.0.0.1:5432/assistant_ci
+      CI_BUSINESS_WRITER_URL: mysql+pymysql://fixture_writer:ci_writer_fixture_only@127.0.0.1:3306/business_ci
+      CI_BUSINESS_READER_URL: mysql+pymysql://fixture_reader:ci_reader_fixture_only@127.0.0.1:3306/business_ci
+      CI_BUSINESS_DIALECT: ${{ matrix.dialect }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e '.[dev]'
+      - run: alembic upgrade head
+      - name: Provision fixture-only read account
+        run: |
+          docker exec ${{ job.services.business.id }} sh -c 'client=$(command -v mysql || command -v mariadb); "$client" -uroot -p"$MYSQL_ROOT_PASSWORD" -e "CREATE USER \"fixture_reader\"@\"%\" IDENTIFIED BY \"ci_reader_fixture_only\"; GRANT SELECT ON business_ci.* TO \"fixture_reader\"@\"%\";"'
+      - run: python -m pytest -q tests/test_live_business.py
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
