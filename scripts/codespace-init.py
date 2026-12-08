@@ -27,7 +27,7 @@ def main():
 
     if missing("APPLICATION_DATABASE_URL"):
         password = secrets.token_hex(24)
-        pg = ["sudo", "-u", "postgres", "psql", "-v", "ON_ERROR_STOP=1"]
+        pg = ["sudo", "-n", "runuser", "-u", "postgres", "--", "psql", "-v", "ON_ERROR_STOP=1"]
         # The identifiers are fixed and generated passwords are hex only.
         # Recover partially created local resources without dropping any data.
         run(pg, "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='assistant_local') THEN CREATE ROLE assistant_local LOGIN; END IF; END $$;\n"
@@ -36,7 +36,7 @@ def main():
         save("APPLICATION_DATABASE_URL", f"postgresql+psycopg://assistant_local:{password}@127.0.0.1:5432/assistant_local")
     if missing("BUSINESS_DB_LOCAL_URL"):
         password = secrets.token_hex(24)
-        run(["sudo", "mariadb"],
+        run(["sudo", "-n", "mariadb"],
             "CREATE DATABASE IF NOT EXISTS business_local;\n"
             "CREATE USER IF NOT EXISTS 'assistant_reader'@'127.0.0.1';\n"
             f"ALTER USER 'assistant_reader'@'127.0.0.1' IDENTIFIED BY '{password}';\n"
