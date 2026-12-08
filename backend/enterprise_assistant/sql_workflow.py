@@ -6,16 +6,15 @@ from decimal import Decimal
 from uuid import UUID
 
 from pydantic import Field, model_validator
-from sqlglot import exp
 from sqlalchemy import MetaData, Table, inspect
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import SQLAlchemyError, ProgrammingError
 
 from .business_policy import load_grants, load_definitions
 from .contracts import IntentKind, StrictModel, WorkflowResult
 from .llm_gateway import ModelFailure
 from .resources import ResourceUnavailable, resolve_database_url
 from .security import AuthorizationFailed
-from .sql_compiler import Compiler, QueryRejected, parse_select
+from .sql_compiler import Compiler, QueryRejected, parse_select, physical_tables
 
 
 class QueryPlan(StrictModel):
@@ -129,18 +128,20 @@ class SQLWorkflow:
             schema, narrowed = shortlist(catalog, self.gateway, self.prompts, budget,
                                          question, intent, self.max_schema_chars)
             error = None
+            previous_sql = None
             for attempt in range(self.max_repairs + 1):
                 payload = {"question": question.text, "intent": intent.model_dump(mode="json"),
                            "dialect": "mysql", "schema": schema, "schema_is_subset": narrowed,
-                           "previous_failure": error}
+                           "previous_failure": error, "previous_sql": previous_sql}
                 plan = self.gateway.structured(system=self.prompts.sql_generation,
                     user=json.dumps(payload, ensure_ascii=False), schema=QueryPlan, budget=budget)
                 if plan.clarification:
                     # A scoped clarification is not a verified answer; no SQL is executed.
                     return WorkflowResult(status="clarification", answer=plan.clarification)
+                previous_sql = plan.sql
                 try:
                     tree = parse_select(plan.sql)
-                    physical = {t.name for t in tree.find_all(exp.Table)}
+                    physical = physical_tables(tree, grants)
                     visible = {t["name"] for t in schema["tables"]}
                     if not physical or not physical.issubset(visible):
                         raise QueryRejected("unknown_or_unselected_table")
@@ -193,8 +194,14 @@ class SQLWorkflow:
                         catalog = self.catalog.get(db, tenant, refresh=True)
                         schema, narrowed = shortlist(catalog, self.gateway, self.prompts, budget,
                                                      question, intent, self.max_schema_chars)
+                except ProgrammingError:
+                    # Retry only a bounded fresh generation, not raw DB exception text.
+                    error = "database_query_rejected"
+                    if attempt < self.max_repairs:
+                        catalog = self.catalog.get(db, tenant, refresh=True)
+                        schema, narrowed = shortlist(catalog, self.gateway, self.prompts, budget,
+                                                     question, intent, self.max_schema_chars)
                 except SQLAlchemyError:
-                    # Never forward raw database exceptions (could reveal data or credentials).
                     error = "database_execution_failed"
                     break
             return WorkflowResult(status="unavailable", error_code=error or "query_unverified")

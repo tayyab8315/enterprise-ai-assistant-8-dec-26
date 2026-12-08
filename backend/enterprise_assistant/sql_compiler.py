@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation
 import sqlglot
 from sqlglot import exp
 from sqlglot.errors import SqlglotError
-from sqlalchemy import and_, case, distinct, func, literal, not_, or_, select
+from sqlalchemy import and_, case, distinct, extract, func, literal, not_, or_, select
 from sqlalchemy.sql import quoted_name
 
 from .business_policy import authorized_source
@@ -69,6 +69,43 @@ def parse_select(sql):
     return tree
 
 
+def cte_entries(tree):
+    node = tree.args.get("with_") or tree.args.get("with")
+    if node is None:
+        return ()
+    only(node, "expressions")
+    if not 1 <= len(node.expressions) <= 6:
+        reject("cte_limit")
+    entries = []
+    for item in node.expressions:
+        if type(item) is not exp.CTE:
+            reject()
+        only(item, "this", "alias")
+        name = alias_name(item.args["alias"])
+        if type(item.this) is not exp.Select or name.casefold() in {n.casefold() for n, _ in entries}:
+            reject("invalid_cte")
+        entries.append((name, item.this))
+    return tuple(entries)
+
+
+def physical_tables(tree, authorized_names):
+    entries = cte_entries(tree)
+    names = {n for n, _ in entries}
+    if {n.casefold() for n in names} & {n.casefold() for n in authorized_names}:
+        reject("cte_shadows_table")
+    # Only a single outer WITH is supported. No recursive/nested CTEs.
+    for child in tree.find_all(exp.Select):
+        if child is not tree and cte_entries(child):
+            reject("nested_cte_unsupported")
+    result = set()
+    for table in tree.find_all(exp.Table):
+        only(table, "this", "alias")
+        name = identifier(table.this)
+        if name not in names:
+            result.add(name)
+    return result
+
+
 @dataclass(frozen=True)
 class CompiledQuery:
     statement: object
@@ -78,26 +115,58 @@ class CompiledQuery:
 
 
 class Compiler:
-    def __init__(self, grants, tables, tenant, max_rows=200):
+    def __init__(self, grants, tables, tenant, max_rows=200, *, ctes=None, depth=0):
         self.grants, self.tables, self.tenant = grants, tables, tenant
         self.max_rows = max_rows
         self.sources = {}
         self.labels = {}
+        self.ctes = dict(ctes or {})
+        self.depth = depth
+
+    def nested(self, node):
+        if self.depth >= 4 or type(node) is not exp.Select:
+            reject("nested_query_unsupported")
+        if cte_entries(node):
+            reject("nested_cte_unsupported")
+        child = Compiler(self.grants, self.tables, self.tenant, self.max_rows,
+                         ctes=self.ctes, depth=self.depth + 1)
+        # No implicit correlation or top-level preview limit on nested queries.
+        return child.compile(node, nested=True).statement.correlate(None)
 
     def source(self, node):
-        if type(node) is not exp.Table:
+        if type(node) is exp.Subquery:
+            only(node, "this", "alias")
+            if not node.args.get("alias"):
+                reject("derived_alias_required")
+            alias = alias_name(node.args["alias"])
+            relation = self.nested(node.this).subquery(quoted_name(alias, True))
+        elif type(node) is exp.Table:
+            only(node, "this", "alias")
+            name = identifier(node.this)
+            alias = alias_name(node.args["alias"]) if node.args.get("alias") else name
+            if name in self.ctes:
+                relation = self.ctes[name].alias(quoted_name(alias, True))
+            else:
+                if name not in self.grants or name not in self.tables:
+                    raise AuthorizationFailed()
+                relation = authorized_source(self.tables[name], self.grants[name], self.tenant).alias(
+                    quoted_name(alias, True))
+        else:
             reject()
-        only(node, "this", "alias")
-        name = identifier(node.this)
-        alias = alias_name(node.args["alias"]) if node.args.get("alias") else name
-        if name not in self.grants or name not in self.tables:
-            raise AuthorizationFailed()
-        if alias in self.sources or len(self.sources) >= 8:
+        if alias.casefold() in {a.casefold() for a in self.sources} or len(self.sources) >= 8:
             reject("invalid_source_alias")
-        relation = authorized_source(self.tables[name], self.grants[name], self.tenant).alias(
-            quoted_name(alias, True))
         self.sources[alias] = relation
         return relation
+
+    def ordered(self, item, *, labels=False):
+        only(item, "this", "desc", "nulls_first")
+        if isinstance(item.this, exp.Literal):
+            reject("ordinal_order_unsupported")
+        value = self.expression(item.this, labels=labels)
+        desc = bool(item.args.get("desc"))
+        if item.args.get("nulls_first") is not None and item.args["nulls_first"] != (not desc):
+            reject("unsupported_null_order")
+        return value.desc() if desc else value.asc()
 
     def expression(self, node, *, labels=False):
         if node is None:
@@ -169,8 +238,28 @@ class Compiler:
             return self.expression(node.this, labels=labels).between(
                 self.expression(node.args["low"], labels=labels),
                 self.expression(node.args["high"], labels=labels))
+        if kind == "Exists":
+            only(node, "this")
+            return self.nested(node.this).exists()
+        if kind == "Subquery":
+            only(node, "this")
+            stmt = self.nested(node.this)
+            if len(stmt.selected_columns) != 1:
+                reject("scalar_subquery_shape")
+            return stmt.scalar_subquery()
         if kind == "In":
-            only(node, "this", "expressions")
+            only(node, "this", "expressions", "query")
+            query = node.args.get("query")
+            if query is not None:
+                if node.expressions:
+                    reject()
+                if type(query) is exp.Subquery:
+                    only(query, "this")
+                    query = query.this
+                stmt = self.nested(query)
+                if len(stmt.selected_columns) != 1:
+                    reject("in_subquery_shape")
+                return self.expression(node.this, labels=labels).in_(stmt)
             if not 1 <= len(node.expressions) <= 100 or any(
                     not isinstance(v, (exp.Literal, exp.Boolean, exp.Null)) for v in node.expressions):
                 reject()
@@ -192,6 +281,39 @@ class Compiler:
                     reject()
                 return f(distinct(self.expression(child.expressions[0], labels=labels)))
             return f(self.expression(child, labels=labels))
+        if kind in {"Year", "Month", "Day"}:
+            only(node, "this")
+            return extract(kind.lower(), self.expression(node.this, labels=labels))
+        if kind == "Extract":
+            only(node, "this", "expression")
+            unit = node.this.name.lower()
+            if unit not in {"year", "month", "day", "hour", "minute", "second"}:
+                reject("unsupported_date_part")
+            return extract(unit, self.expression(node.expression, labels=labels))
+        if kind == "Window":
+            only(node, "this", "partition_by", "order", "over")
+            if node.args.get("over") not in (None, "OVER"):
+                reject()
+            child = node.this
+            name = type(child).__name__
+            if name in {"RowNumber", "Rank", "DenseRank"}:
+                only(child)
+                f = {"RowNumber": func.row_number, "Rank": func.rank, "DenseRank": func.dense_rank}[name]()
+                if not node.args.get("order"):
+                    reject("window_order_required")
+            elif name in {"Count", "Sum", "Avg", "Min", "Max"}:
+                if isinstance(child.this, exp.Distinct):
+                    reject("distinct_window_unsupported")
+                f = self.expression(child)
+            else:
+                reject("unsupported_window")
+            partition = [self.expression(v) for v in node.args.get("partition_by") or []]
+            order = node.args.get("order")
+            orders = []
+            if order is not None:
+                only(order, "expressions")
+                orders = [self.ordered(v) for v in order.expressions]
+            return f.over(partition_by=partition or None, order_by=orders or None)
         if kind == "Case":
             only(node, "ifs", "default")
             pairs = []
@@ -207,9 +329,15 @@ class Compiler:
             return case(*pairs, else_=self.expression(default, labels=labels) if default is not None else None)
         reject()
 
-    def compile(self, tree):
+    def compile(self, tree, *, nested=False):
+        if type(tree) is not exp.Select:
+            reject("select_only")
         only(tree, "expressions", "from_", "from", "joins", "where", "group",
-             "having", "order", "limit", "offset", "distinct")
+             "having", "order", "limit", "offset", "distinct", "with_", "with")
+        if not nested:
+            physical_tables(tree, self.grants)
+            for name, query in cte_entries(tree):
+                self.ctes[name] = self.nested(query).cte(quoted_name(name, True))
         from_node = tree.args.get("from_") or tree.args.get("from")
         if from_node is None:
             reject("source_required")
@@ -237,7 +365,7 @@ class Compiler:
             else:
                 label = f"value_{i+1}"
                 value = self.expression(item)
-            if label in self.labels:
+            if label.casefold() in {n.casefold() for n in self.labels}:
                 reject("duplicate_output_column")
             self.labels[label] = value
             projections.append(value.label(quoted_name(label, True)))
@@ -258,15 +386,7 @@ class Compiler:
         if order is not None:
             only(order, "expressions")
             for item in order.expressions:
-                only(item, "this", "desc", "nulls_first")
-                if isinstance(item.this, exp.Literal):
-                    reject("ordinal_order_unsupported")
-                value = self.expression(item.this, labels=True)
-                # MySQL default ordering is NULL first ASC / last DESC.
-                desc = bool(item.args.get("desc"))
-                if item.args.get("nulls_first") is not None and item.args["nulls_first"] != (not desc):
-                    reject("unsupported_null_order")
-                stmt = stmt.order_by(value.desc() if desc else value.asc())
+                stmt = stmt.order_by(self.ordered(item, labels=True))
         limit = tree.args.get("limit")
         requested = None
         if limit is not None:
@@ -279,6 +399,12 @@ class Compiler:
             if amount > 100000:
                 reject("offset_too_large")
             stmt = stmt.offset(amount)
+        if nested:
+            if requested is not None:
+                stmt = stmt.limit(requested)
+            elif offset is not None:
+                reject("nested_offset_requires_limit")
+            return CompiledQuery(stmt, 0, 0, False)
         visible = min(requested, self.max_rows) if requested is not None else self.max_rows
         probe = visible if requested is not None and requested <= self.max_rows else visible + 1
         return CompiledQuery(stmt.limit(probe), visible, probe, requested is not None and requested > self.max_rows)
