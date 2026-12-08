@@ -20,7 +20,7 @@ async function request(path: string, token?: string, body?: unknown, signal?: Ab
   const response = await fetch('/api' + path, {
     method: body === undefined ? 'GET' : 'POST', headers,
     body: body === undefined ? undefined : JSON.stringify(body),
-    cache: 'no-store', credentials: 'omit', redirect: 'error', signal,
+    cache: 'no-store', credentials: 'same-origin', redirect: 'error', signal,
   })
   if (!response.ok) throw new ApiError(response.status, errorMessage(response.status))
   return response
