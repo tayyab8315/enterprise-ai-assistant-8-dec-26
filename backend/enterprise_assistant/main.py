@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from .auth_api import router
+from .chat_api import router as chat_router
 from .business_pool import BusinessPools
 from .catalog import CatalogService
 from .intent_service import IntentService
@@ -85,6 +86,15 @@ def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
     app.state.business_pools = pools
     app.state.catalog_service = catalog
     app.include_router(router)
+    if settings.chat_api_enabled:
+        app.include_router(chat_router)
+
+    @app.middleware("http")
+    async def no_chat_cache(request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/chat/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, exc):
