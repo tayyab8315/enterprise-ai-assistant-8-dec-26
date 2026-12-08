@@ -6,13 +6,9 @@ from pydantic import Field, model_validator
 
 from .contracts import Intent, IntentKind, Question, StrictModel, TenantContext, WorkflowResult
 from .graph import Handler, build_graph
+from .context_resolution import ContextConflict, ContextPatch, ContextReview, HistoryTurn, resolve_patch
 from .llm_gateway import Attempt, ModelFailure, ModelGateway, RequestBudget
 from .prompts import PromptSet
-
-
-class HistoryTurn(StrictModel):
-    question: str = Field(min_length=1, max_length=20000)
-    intent: Intent
 
 
 class RouterContext(StrictModel):
@@ -26,6 +22,7 @@ class RouterContext(StrictModel):
 class Decision(StrictModel):
     intent: Intent
     reply: str | None = Field(default=None, max_length=4000)
+    patch: ContextPatch = Field(default_factory=ContextPatch)
 
     @model_validator(mode="after")
     def validate_reply(self):
@@ -62,7 +59,8 @@ class IntentService:
         self.repairs = repair_attempts
 
     def run(self, question: Question, tenant: TenantContext, context: RouterContext,
-            budget: RequestBudget, handlers: Mapping[IntentKind, Handler] | None = None) -> IntentOutcome:
+            budget: RequestBudget, handlers: Mapping[IntentKind, Handler] | None = None, *,
+            checkpointer=None, checkpoint_thread: str | None = None) -> IntentOutcome:
         # This internal entry point accepts only server-authenticated context.
         # A request-local graph prevents captured decision/budget from leaking across requests.
         def outcome(route, result, intent=None):
@@ -82,7 +80,18 @@ class IntentService:
                                  ensure_ascii=False)
             decision = self.gateway.structured(system=self.prompts.intent, user=payload,
                          schema=Decision, budget=budget, repair_attempts=self.repairs)
-            return decision.intent
+            try:
+                intent = resolve_patch(decision.intent, decision.patch, context.history)
+            except ContextConflict as exc:
+                raise ModelFailure(str(exc)) from None
+            if context.history or intent.context_action != "new":
+                review = self.gateway.structured(system=self.prompts.context_review,
+                    user=json.dumps({"question": q.text, "history": [h.model_dump(mode="json") for h in context.history],
+                        "candidate": decision.model_dump(mode="json")}, ensure_ascii=False),
+                    schema=ContextReview, budget=budget, repair_attempts=0)
+                if not review.approved:
+                    raise ModelFailure("context_unverified")
+            return intent
 
         def dispatch(kind):
             def handle(q, intent, ctx):
@@ -99,9 +108,16 @@ class IntentService:
                 return handler(q, intent, ctx)
             return handle
 
-        graph = build_graph(classify, {kind: dispatch(kind) for kind in IntentKind})
+        graph = build_graph(classify, {kind: dispatch(kind) for kind in IntentKind}, checkpointer=checkpointer)
+        config = {"recursion_limit": 8}
+        input_question = question
+        if checkpointer is not None:
+            if not checkpoint_thread:
+                raise ValueError("Server-generated checkpoint thread is required")
+            config["configurable"] = {"thread_id": checkpoint_thread}
+            input_question = question.model_dump(mode="json")
         try:
-            state = graph.invoke({"question": question}, context=tenant, config={"recursion_limit": 8})
+            state = graph.invoke({"question": input_question}, context=tenant, config=config)
         except ModelFailure as exc:
             return outcome("model_error", WorkflowResult(status="error", error_code=exc.code))
-        return outcome(state["route"], state["result"], state["intent"])
+        return outcome(state["route"], WorkflowResult.model_validate(state["result"]), Intent.model_validate(state["intent"]))

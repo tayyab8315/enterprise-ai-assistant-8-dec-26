@@ -29,3 +29,6 @@ class Settings(BaseSettings):
     llm_max_output_tokens: int = Field(default=2000, ge=100, le=16000)
     llm_max_reported_tokens: int = Field(default=24000, ge=100, le=200000)
     intent_prompt_file: str = ""
+
+    memory_history_turns: int = Field(default=8, ge=1, le=20)
+    memory_history_chars: int = Field(default=12000, ge=1000, le=50000)

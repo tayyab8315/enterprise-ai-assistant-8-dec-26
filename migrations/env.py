@@ -2,6 +2,7 @@ from alembic import context
 
 from enterprise_assistant.database import application_engine
 from enterprise_assistant.identity import Base
+from enterprise_assistant import memory_models  # register conversation metadata
 from enterprise_assistant import business_models  # register policy metadata
 from enterprise_assistant.settings import Settings
 

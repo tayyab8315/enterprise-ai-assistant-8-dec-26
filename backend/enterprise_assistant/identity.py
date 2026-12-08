@@ -43,7 +43,8 @@ class Role(Base):
 
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (ForeignKeyConstraint(["tenant_id", "role_id"], ["roles.tenant_id", "roles.id"]),)
+    __table_args__ = (ForeignKeyConstraint(["tenant_id", "role_id"], ["roles.tenant_id", "roles.id"]),
+                      UniqueConstraint("tenant_id", "id", name="uq_users_tenant_id"))
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"), nullable=False, index=True)
     role_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)

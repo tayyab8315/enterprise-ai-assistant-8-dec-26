@@ -19,7 +19,9 @@ Classifier = Callable[[Question, TenantContext], Intent]
 Handler = Callable[[Question, Intent, TenantContext], WorkflowResult]
 
 
-def build_graph(classify: Classifier, handlers: Mapping[IntentKind, Handler]):
+def build_graph(classify: Classifier, handlers: Mapping[IntentKind, Handler], *, checkpointer=None):
+    def pack(value):
+        return value.model_dump(mode="json") if checkpointer is not None else value
     # Copy the registry so it cannot change during request execution.
     registered = dict(handlers)
     graph = StateGraph(GraphState, context_schema=TenantContext)
@@ -29,16 +31,17 @@ def build_graph(classify: Classifier, handlers: Mapping[IntentKind, Handler]):
             raise PermissionError("Trusted tenant context required")
         question = Question.model_validate(state["question"])
         intent = Intent.model_validate(classify(question, runtime.context))
-        return {"intent": intent, "route": intent.kind.value}
+        return {"intent": pack(intent), "route": intent.kind.value}
 
     def route(state: GraphState) -> str:
-        return state["intent"].kind.value
+        return Intent.model_validate(state["intent"]).kind.value
 
     def node_for(kind: IntentKind):
         def execute(state: GraphState, runtime: Runtime[TenantContext]):
             if not isinstance(runtime.context, TenantContext):
                 raise PermissionError("Trusted tenant context required")
-            question, intent = state["question"], state["intent"]
+            question = Question.model_validate(state["question"])
+            intent = Intent.model_validate(state["intent"])
             if intent.kind != kind:
                 raise RuntimeError("Route mismatch")
             handler = registered.get(kind)
@@ -49,7 +52,7 @@ def build_graph(classify: Classifier, handlers: Mapping[IntentKind, Handler]):
                 )
             else:
                 result = WorkflowResult.model_validate(handler(question, intent, runtime.context))
-            return {"result": result}
+            return {"result": pack(result)}
         return execute
 
     graph.add_node("understand", understand)
@@ -61,4 +64,4 @@ def build_graph(classify: Classifier, handlers: Mapping[IntentKind, Handler]):
         graph.add_edge(name, END)
         paths[kind.value] = name
     graph.add_conditional_edges("understand", route, paths)
-    return graph.compile()
+    return graph.compile(checkpointer=checkpointer)
