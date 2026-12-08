@@ -127,6 +127,9 @@ class DocumentWorkflow:
                 selected = hybrid_rank(search_query + "\n" + question.text, chunks, dense,
                                        limit=min(20, self.top_k * (attempt + 1)))
                 if not selected:
+                    if attempt == 0:
+                        search_query = question.text
+                        continue
                     return WorkflowResult(status="unavailable", error_code="document_evidence_insufficient")
                 if document_scope(db, tenant) != scope:
                     raise AuthorizationFailed()
