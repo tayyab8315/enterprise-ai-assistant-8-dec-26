@@ -90,7 +90,7 @@ class IntentService:
                 review = self.gateway.structured(system=self.prompts.context_review,
                     user=json.dumps({"question": q.text, "history": [h.model_dump(mode="json") for h in context.history],
                         "candidate": decision.model_dump(mode="json")}, ensure_ascii=False),
-                    schema=ContextReview, budget=budget, repair_attempts=0)
+                    schema=ContextReview, budget=budget, repair_attempts=min(1, self.repairs))
                 if not review.approved:
                     raise ModelFailure("context_unverified")
             return intent

@@ -95,3 +95,40 @@ def test_embedded_forbidden_does_not_fallback():
         with pytest.raises(ModelFailure, match="provider_forbidden"):
             g.structured(system="Router", user="Question", schema=Intent, budget=b)
     assert len(b.attempts) == 1
+
+
+def test_repair_feedback_identifies_missing_schema_fields_without_values():
+    seen = []
+    def handler(request):
+        seen.append(json.loads(request.content)["messages"][0]["content"])
+        if len(seen) == 1:
+            return openrouter_response({"kind": "private-invalid-value", "private-extra-key": "private-secret"})
+        return openrouter_response(intent())
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        g = ModelGateway(client, (ModelTarget("openrouter", "provider/model", "fake"),))
+        assert g.structured(system="Router", user="Question", schema=Intent, budget=budget(), repair_attempts=1).kind == "database"
+    assert "resolved_question: missing" in seen[1]
+    assert "private-invalid-value" not in seen[1]
+    assert "private-extra-key" not in seen[1]
+    assert "private-secret" not in seen[1]
+
+
+def test_single_json_fence_is_accepted_but_surrounding_prose_is_not():
+    from enterprise_assistant.llm_gateway import validate_output
+    from pydantic import ValidationError
+    raw = json.dumps(intent())
+    assert validate_output("\x60\x60\x60json\n" + raw + "\n\x60\x60\x60", Intent).kind == "database"
+    with pytest.raises(ValidationError):
+        validate_output("Explanation: " + raw, Intent)
+
+
+def test_context_review_requires_object_not_bare_boolean():
+    from enterprise_assistant.context_resolution import ContextReview
+    seen = []
+    def handler(request):
+        seen.append(json.loads(request.content))
+        return openrouter_response(True if len(seen) == 1 else {"approved": True})
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        g = ModelGateway(client, (ModelTarget("openrouter", "provider/model", "fake"),))
+        assert g.structured(system="Review", user="Question", schema=ContextReview, budget=budget(), repair_attempts=1).approved
+    assert len(seen) == 2

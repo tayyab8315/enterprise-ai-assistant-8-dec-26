@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from time import monotonic
 from typing import Literal
 import json
+import logging
 import re
 
 import httpx
@@ -11,6 +12,37 @@ from pydantic import BaseModel, ValidationError
 from .settings import Settings
 
 Provider = Literal["openrouter", "gemini"]
+logger = logging.getLogger(__name__)
+
+
+def validation_feedback(exc: ValidationError, schema: type[BaseModel]) -> str:
+    """Only schema-owned field names and safe error types; never echo model values."""
+    allowed = set()
+    def visit(node):
+        if isinstance(node, dict):
+            allowed.update(node.get("properties", {}).keys())
+            for value in node.values():
+                visit(value)
+        elif isinstance(node, list):
+            for value in node:
+                visit(value)
+    visit(schema.model_json_schema())
+    issues = []
+    for error in exc.errors(include_input=False, include_context=False, include_url=False)[:12]:
+        path = ".".join(str(part) if isinstance(part, int) or part in allowed else "<unknown>"
+                        for part in error["loc"]) or "<object>"
+        kind = error["type"]
+        if not re.fullmatch(r"[a-z_]{1,80}", kind):
+            kind = "validation_error"
+        issues.append(f"{path}: {kind}")
+    return "; ".join(issues)[:1500]
+
+
+def validate_output(raw: str, schema: type[BaseModel]):
+    # Accept only a single complete JSON object, optionally enclosed in one Markdown fence.
+    # Never extract arbitrary JSON fragments or silently change semantic fields.
+    match = re.fullmatch(r"\s*```(?:json)?\s*\n(.*?)\n```\s*", raw, flags=re.DOTALL | re.IGNORECASE)
+    return schema.model_validate_json(match.group(1) if match else raw)
 
 
 class ModelFailure(Exception):
@@ -131,8 +163,9 @@ class ModelGateway:
         instructions = system + "\nReturn one JSON object matching this schema exactly:\n" + schema_text
         last = ModelFailure("provider_unavailable")
         for target in self.targets:
+            feedback = ""
             for attempt in range(repair_attempts + 1):
-                prompt = instructions if attempt == 0 else instructions + "\nPrevious output was invalid. Return valid JSON only."
+                prompt = instructions if attempt == 0 else instructions + "\nPrevious output failed validation. Correct these issues without changing the user intent: " + feedback + "\nUse exact schema field names, enum values, required fields and JSON types. Return one JSON object, not prose."
                 limit = budget.before_call(prompt, user)
                 started = monotonic()
                 actual = None
@@ -147,8 +180,13 @@ class ModelGateway:
                     if (usage[2] is not None and budget.reported_tokens + usage[2] > budget.max_reported_tokens):
                         raise ModelFailure("token_budget_exhausted")
                     try:
-                        result = schema.model_validate_json(raw)
-                    except (ValidationError, ValueError):
+                        result = validate_output(raw, schema)
+                    except ValidationError as exc:
+                        feedback = validation_feedback(exc, schema)
+                        logger.warning("Structured validation failed: schema=%s issues=%s", schema.__name__, feedback)
+                        raise ModelFailure("invalid_structured_output", fallback=True) from None
+                    except ValueError:
+                        feedback = "Invalid JSON object"
                         raise ModelFailure("invalid_structured_output", fallback=True) from None
                     status = "ok"
                     return result
