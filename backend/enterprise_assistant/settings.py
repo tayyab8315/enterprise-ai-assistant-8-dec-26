@@ -36,3 +36,11 @@ class Settings(BaseSettings):
     sql_max_rows: int = Field(default=200, ge=1, le=1000)
     sql_max_schema_chars: int = Field(default=22000, ge=1000, le=100000)
     sql_max_result_chars: int = Field(default=60000, ge=1000, le=200000)
+
+    embedding_model_path: str = ""
+    embedding_model_version: str = ""
+    embedding_query_prefix: str = ""
+    embedding_passage_prefix: str = ""
+    rag_max_chunks: int = Field(default=5000, ge=100, le=20000)
+    rag_top_k: int = Field(default=8, ge=1, le=20)
+    rag_enable_external_context: bool = False
