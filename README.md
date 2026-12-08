@@ -2,7 +2,7 @@
 
 Domain-independent multi-tenant AI assistant — LangGraph, dynamic Text-to-SQL and RAG.
 
-**Status: Phase 7 advanced restricted Text-to-SQL foundation, not production-ready.** Login, logout and current identity are implemented; internal LLM adapters, intent routing and persistent conversation services are implemented; internal restricted SQL workflow is implemented; no public chat or document retrieval is exposed. See [identity setup](docs/identity.md) for PostgreSQL migrations and provisioning.
+**Status: Phase 8 document intelligence foundation, not production-ready.** Login, logout and current identity are implemented; internal LLM adapters, intent routing and persistent conversation services are implemented; internal restricted SQL workflow is implemented; internal document ingestion and grounded RAG are implemented; no public chat or upload API is exposed. See [identity setup](docs/identity.md) for PostgreSQL migrations and provisioning.
 
 ## Local setup (no Docker)
 
@@ -17,6 +17,7 @@ uvicorn enterprise_assistant.main:app --reload
 
 On Windows, activate with `.venv\Scripts\activate` and use `copy .env.example .env`.
 
+- Document intelligence: [docs/document-intelligence.md](docs/document-intelligence.md)
 - Accuracy evaluation: [docs/accuracy-benchmark.md](docs/accuracy-benchmark.md)
 - Text-to-SQL: [docs/text-to-sql.md](docs/text-to-sql.md)
 - Conversation setup: [docs/conversation-memory.md](docs/conversation-memory.md)

@@ -108,7 +108,9 @@ class DocumentWorkflow:
                 return WorkflowResult(status="unavailable", error_code="no_authorized_documents")
             if not self.enabled or self.embeddings is None or self.index is None:
                 return WorkflowResult(status="unavailable", error_code="document_model_not_configured_or_approved")
-            scope = document_scope(db, tenant)
+            scope = tuple((str(d.id), d.content_hash, d.embedding_version) for d in docs)
+            if document_scope(db, tenant) != scope:
+                raise AuthorizationFailed()
             if any(d.embedding_version != self.embeddings.version for d in docs):
                 return WorkflowResult(status="unavailable", error_code="document_reindex_required")
             chunks = visible_chunks(db, tenant, docs, max_chunks=self.max_chunks)
