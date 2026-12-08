@@ -9,9 +9,9 @@ from .contracts import Intent, IntentKind, Question, ResultStatus, TenantContext
 
 
 class GraphState(TypedDict, total=False):
-    question: Question
-    intent: Intent
-    result: WorkflowResult
+    question: Question | dict
+    intent: Intent | dict
+    result: WorkflowResult | dict
     route: str
 
 
