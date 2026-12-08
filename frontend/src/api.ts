@@ -51,3 +51,5 @@ export const api = {
 export function describeError(error: unknown): string {
   return error instanceof ApiError ? error.message : 'Could not complete the request. Check your connection.'
 }
+
+export function adminRequest<T=unknown>(path:string,token:string,body?:unknown,signal?:AbortSignal){return json<T>('/admin'+path,token,body,signal)}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, ApiError, describeError } from './api'
 import type { Conversation, Message, SavedTurn, Session } from './types'
+import Admin from './Admin'
 import { ResultView } from './ResultView'
 import { statusLabels } from './presentation'
 
@@ -135,8 +136,10 @@ function Workspace({session,onEnd,theme,onTheme}:{session:Session;onEnd:()=>void
 export default function App(){
   const [session,setSession]=useState<Session|null>(null)
   const [theme,setTheme]=useState('light')
+  const [admin,setAdmin]=useState(false)
+  useEffect(()=>{if(!session)setAdmin(false)},[session])
   useEffect(()=>{document.documentElement.dataset.theme=theme},[theme])
   useEffect(()=>{if(!session)return;const timer=setTimeout(()=>setSession(null),Math.max(0,session.expires_in*1000-1000));return()=>clearTimeout(timer)},[session])
   const toggle=()=>setTheme(t=>t==='light'?'dark':'light')
-  return session?<Workspace key={session.identity.user_id+session.identity.tenant_id} session={session} onEnd={()=>setSession(null)} theme={theme} onTheme={toggle}/>:<Login onLogin={setSession} theme={theme} onTheme={toggle}/>
+  return session&&admin&&session.identity.permissions.includes('admin:manage')?<Admin token={session.access_token} onClose={()=>setAdmin(false)} onEnd={()=>setSession(null)}/>:session?<><Workspace key={session.identity.user_id+session.identity.tenant_id} session={session} onEnd={()=>setSession(null)} theme={theme} onTheme={toggle}/>{session.identity.permissions.includes('admin:manage')&&<button className="admin-launch" onClick={()=>setAdmin(true)}>Administration</button>}</>:<Login onLogin={setSession} theme={theme} onTheme={toggle}/>
 }

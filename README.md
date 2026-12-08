@@ -2,7 +2,7 @@
 
 Domain-independent multi-tenant AI assistant — LangGraph, dynamic Text-to-SQL and RAG.
 
-**Status: Phase 11 React frontend and opt-in chat API foundation, not production-ready.** Login, logout and current identity are implemented; internal LLM adapters, intent routing and persistent conversation services are implemented; internal restricted SQL workflow is implemented; internal document ingestion and grounded RAG are implemented; opt-in authenticated chat API is implemented; no public upload API is exposed. See [identity setup](docs/identity.md) for PostgreSQL migrations and provisioning.
+**Status: Phase 12 tenant administration foundation, not production-ready.** Login, logout and current identity are implemented; internal LLM adapters, intent routing and persistent conversation services are implemented; internal restricted SQL workflow is implemented; internal document ingestion and grounded RAG are implemented; opt-in authenticated chat API is implemented; no public upload API is exposed. See [identity setup](docs/identity.md) for PostgreSQL migrations and provisioning.
 
 ## Local setup (no Docker)
 
@@ -17,6 +17,7 @@ uvicorn enterprise_assistant.main:app --reload
 
 On Windows, activate with `.venv\Scripts\activate` and use `copy .env.example .env`.
 
+- Administration: [docs/administration.md](docs/administration.md)
 - React frontend: [docs/frontend.md](docs/frontend.md)
 - Enterprise workflows and chat API: [docs/enterprise-workflows.md](docs/enterprise-workflows.md)
 - Hybrid intelligence: [docs/hybrid-intelligence.md](docs/hybrid-intelligence.md)
