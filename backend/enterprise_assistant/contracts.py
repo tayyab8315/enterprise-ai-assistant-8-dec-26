@@ -87,12 +87,14 @@ class WorkflowResult(StrictModel):
     data_columns: tuple[str, ...] = ()
     data_rows: tuple[tuple[str | int | float | bool | None, ...], ...] = ()
     semantic_review: Literal["model_approved"] | None = None
+    analysis_metrics: tuple[tuple[str, str], ...] = ()
+    chart: dict | None = None
 
     @model_validator(mode="after")
     def validate_result(self):
         if self.data_rows and (not self.data_columns or any(len(r) != len(self.data_columns) for r in self.data_rows)):
             raise ValueError("Result data shape mismatch")
-        if self.status not in {ResultStatus.OK, ResultStatus.PARTIAL} and (self.data_columns or self.data_rows or self.semantic_review):
+        if self.status not in {ResultStatus.OK, ResultStatus.PARTIAL} and (self.data_columns or self.data_rows or self.semantic_review or self.analysis_metrics or self.chart):
             raise ValueError("Only successful or partial results may carry data")
         if self.status in {ResultStatus.OK, ResultStatus.PARTIAL, ResultStatus.CLARIFICATION, ResultStatus.OUT_OF_SCOPE} and not self.answer:
             raise ValueError("An answer is required for this status")

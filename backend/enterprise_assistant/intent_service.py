@@ -49,6 +49,7 @@ REQUIRED = {
     IntentKind.DOCUMENTS: ("documents:read",),
     IntentKind.COMPANY: ("documents:read",),
     IntentKind.HYBRID: ("database:read", "documents:read"),
+    IntentKind.ANALYSIS: ("database:read",),
     IntentKind.METADATA: ("database:read", "metadata:read"),
 }
 

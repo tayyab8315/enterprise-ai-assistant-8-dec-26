@@ -46,3 +46,6 @@ class Settings(BaseSettings):
     rag_enable_external_context: bool = False
 
     hybrid_allow_cross_source: bool = False
+
+    writing_allow_external_evidence: bool = False
+    chat_api_enabled: bool = False
