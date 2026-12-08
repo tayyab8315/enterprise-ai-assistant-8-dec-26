@@ -78,6 +78,8 @@ class ResultStatus(StrEnum):
 
 
 class WorkflowResult(StrictModel):
+    # Preserve exact database strings, including meaningful whitespace.
+    model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=False)
     status: ResultStatus
     answer: str | None = None
     evidence_refs: tuple[str, ...] = ()
@@ -88,6 +90,10 @@ class WorkflowResult(StrictModel):
 
     @model_validator(mode="after")
     def validate_result(self):
+        if self.data_rows and (not self.data_columns or any(len(r) != len(self.data_columns) for r in self.data_rows)):
+            raise ValueError("Result data shape mismatch")
+        if self.status not in {ResultStatus.OK, ResultStatus.PARTIAL} and (self.data_columns or self.data_rows or self.semantic_review):
+            raise ValueError("Only successful or partial results may carry data")
         if self.status in {ResultStatus.OK, ResultStatus.PARTIAL, ResultStatus.CLARIFICATION, ResultStatus.OUT_OF_SCOPE} and not self.answer:
             raise ValueError("An answer is required for this status")
         if self.status in {ResultStatus.ERROR, ResultStatus.NOT_IMPLEMENTED, ResultStatus.UNAVAILABLE, ResultStatus.ACCESS_DENIED} and not self.error_code:

@@ -113,7 +113,10 @@ class Compiler:
                     raise AuthorizationFailed()
                 return self.sources[alias].c[name]
             if labels and name in self.labels:
-                # Resolve aliases to trusted expressions, not raw text.
+                # Reject ambiguous alias/column collisions unless both refer to the same column.
+                found = [s.c[name] for s in self.sources.values() if name in s.c]
+                if found and (len(found) != 1 or not self.labels[name].compare(found[0])):
+                    reject("ambiguous_output_alias")
                 return self.labels[name]
             found = [s.c[name] for s in self.sources.values() if name in s.c]
             if len(found) != 1:

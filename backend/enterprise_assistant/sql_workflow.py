@@ -6,6 +6,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from pydantic import Field, model_validator
+from sqlglot import exp
 from sqlalchemy import MetaData, Table, inspect
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -139,7 +140,7 @@ class SQLWorkflow:
                     return WorkflowResult(status="clarification", answer=plan.clarification)
                 try:
                     tree = parse_select(plan.sql)
-                    physical = {t.name for t in tree.find_all(__import__("sqlglot").exp.Table)}
+                    physical = {t.name for t in tree.find_all(exp.Table)}
                     visible = {t["name"] for t in schema["tables"]}
                     if not physical or not physical.issubset(visible):
                         raise QueryRejected("unknown_or_unselected_table")
