@@ -82,6 +82,9 @@ class WorkflowResult(StrictModel):
     answer: str | None = None
     evidence_refs: tuple[str, ...] = ()
     error_code: str | None = None
+    data_columns: tuple[str, ...] = ()
+    data_rows: tuple[tuple[str | int | float | bool | None, ...], ...] = ()
+    semantic_review: Literal["model_approved"] | None = None
 
     @model_validator(mode="after")
     def validate_result(self):

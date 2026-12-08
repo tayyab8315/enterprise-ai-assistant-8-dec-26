@@ -102,12 +102,13 @@ def relevant_history(db: Session, tenant: TenantContext, conversation_id: UUID, 
 class ConversationService:
     """Internal entry point; call in a fresh application Session transaction."""
     def __init__(self, intent_service: IntentService, saver_factory, budget_factory,
-                 *, history_turns=8, history_chars=12000):
+                 *, history_turns=8, history_chars=12000, handler_factory=None):
         self.intent_service = intent_service
         self.saver_factory = saver_factory
         self.budget_factory = budget_factory
         self.history_turns = history_turns
         self.history_chars = history_chars
+        self.handler_factory = handler_factory
 
     def run(self, db: Session, tenant: TenantContext, question: Question, *, handlers: Mapping | None = None):
         from .checkpoints import thread_id
@@ -126,6 +127,8 @@ class ConversationService:
         terms = tuple((d.name + ": " + d.description[:300]) for d in defs[:20])
         context = RouterContext(company_name=company.name, approved_terms=terms, history=history)
         budget = self.budget_factory()
+        if handlers is None and self.handler_factory is not None:
+            handlers = self.handler_factory(db, budget)
         execution_thread = thread_id(tenant, conversation.id)
         with self.saver_factory() as saver:
             outcome = self.intent_service.run(question, tenant, context, budget, handlers,

@@ -32,3 +32,7 @@ class Settings(BaseSettings):
 
     memory_history_turns: int = Field(default=8, ge=1, le=20)
     memory_history_chars: int = Field(default=12000, ge=1000, le=50000)
+
+    sql_max_rows: int = Field(default=200, ge=1, le=1000)
+    sql_max_schema_chars: int = Field(default=22000, ge=1000, le=100000)
+    sql_max_result_chars: int = Field(default=60000, ge=1000, le=200000)

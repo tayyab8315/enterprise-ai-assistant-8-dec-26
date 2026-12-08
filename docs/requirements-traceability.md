@@ -1,15 +1,15 @@
 # Requirements traceability (SRS v1.0)
 
-Status: conversation memory foundation. "Partial" means an interface or preliminary component exists, not acceptance.
+Status: restricted Text-to-SQL foundation. "Partial" means an interface or preliminary component exists, not acceptance.
 
 | SRS sections | Workstream | Status |
 |---|---|---|
-| 1–2 | Universal architecture, authentication, tenancy and permissions | Partial: login, tenant registry, RBAC and revocable sessions; structured role grants and restricted relation helper; arbitrary SQL enforcement pending |
+| 1–2 | Universal architecture, authentication, tenancy and permissions | Partial: login, tenant registry, RBAC and revocable sessions; structured role grants and restricted relation helper; restricted AST compiler enforces grants; advanced SQL and live verification pending |
 | 3–6 | Categories, multilingual understanding, intent, orchestration | Partial: structured LLM intent, language and conditional dispatch; context review and durable history added; accuracy verification pending |
-| 7–9 | Dynamic SQL, schema discovery, approved semantics | Partial: MySQL/MariaDB pool, authorized catalog and approved definitions; SQL generation/verification pending |
+| 7–9 | Dynamic SQL, schema discovery, approved semantics | Partial: MySQL/MariaDB pool, authorized catalog and approved definitions; dynamic SQL, model semantic review and restricted compiler added; advanced SQL and live tests pending |
 | 10–11 | Persistent context and follow-ups | Partial: scoped ledger, PostgresSaver, bounded history, explicit changes and independent review; live persistence and real-model benchmarks pending |
 | 12–14 | RAG, hybrid, analysis | Pending |
-| 15 | Semantic and factual verification; benchmark | Pending |
+| 15 | Semantic and factual verification; benchmark | Partial: independent SQL review, policy compiler, result shape checks; real benchmark and full verification pending |
 | 16–17 | LLM gateway, versioned generic prompts | Partial: OpenRouter/Gemini JSON adapters, explicit fallback, bounded calls, usage and versioned prompt; real-provider testing and cost controls pending |
 | 18–20 | Security, responses and reliability | Partial: authentication, resource resolution and result contracts; no business APIs |
 | 21–22 | Performance and frontend | Pending |
@@ -19,4 +19,4 @@ Status: conversation memory foundation. "Partial" means an interface or prelimin
 | 29 | Original business database | Pending supplied database connection |
 | 30 | Final acceptance | Pending |
 
-Next: safe dynamic SQL compiler/validation and semantic verification, followed by RAG and hybrid workflows. No production release until security, real-model accuracy and performance tests pass.
+Next: expand and test SQL capabilities, followed by RAG and hybrid workflows. No production release until security, real-model accuracy and performance tests pass.

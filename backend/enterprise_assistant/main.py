@@ -14,6 +14,7 @@ from .intent_service import IntentService
 from .llm_gateway import ModelGateway, new_budget
 from .checkpoints import postgres_saver
 from .memory import ConversationService
+from .sql_workflow import SQLWorkflow
 from .prompts import load_prompts
 from .database import application_engine, session_factory
 from .security import TokenService
@@ -40,16 +41,21 @@ def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
                               limits=httpx.Limits(max_connections=20, max_keepalive_connections=10)) as client:
                 app.state.intent_service = IntentService(ModelGateway.from_settings(settings, client),
                     prompts, repair_attempts=settings.max_repair_attempts)
+                sql = SQLWorkflow(pools, catalog, app.state.intent_service.gateway, prompts,
+                    max_rows=settings.sql_max_rows, max_repairs=settings.max_repair_attempts,
+                    max_schema_chars=settings.sql_max_schema_chars, max_result_chars=settings.sql_max_result_chars)
+                app.state.sql_workflow = sql
                 app.state.conversation_service = ConversationService(app.state.intent_service,
                     lambda: postgres_saver(settings), lambda: new_budget(settings),
-                    history_turns=settings.memory_history_turns, history_chars=settings.memory_history_chars)
+                    history_turns=settings.memory_history_turns, history_chars=settings.memory_history_chars,
+                    handler_factory=sql.handlers)
                 yield
         finally:
             pools.close()
             if engine is not None:
                 engine.dispose()
 
-    app = FastAPI(title="Enterprise AI Assistant", version="0.5.0",
+    app = FastAPI(title="Enterprise AI Assistant", version="0.6.0",
                   docs_url=None if settings.app_env == "production" else "/docs",
                   openapi_url=None if settings.app_env == "production" else "/openapi.json",
                   redoc_url=None, lifespan=lifespan)
