@@ -2,7 +2,7 @@
 
 Domain-independent multi-tenant AI assistant — LangGraph, dynamic Text-to-SQL and RAG.
 
-**Status: Phase 12 tenant administration foundation, not production-ready.** Login, logout and current identity are implemented; internal LLM adapters, intent routing and persistent conversation services are implemented; internal restricted SQL workflow is implemented; internal document ingestion and grounded RAG are implemented; opt-in authenticated chat API is implemented; no public upload API is exposed. See [identity setup](docs/identity.md) for PostgreSQL migrations and provisioning.
+**Status: Phase 14 verification and deployment foundation, not production-ready.** Login, logout and current identity are implemented; internal LLM adapters, intent routing and persistent conversation services are implemented; internal restricted SQL workflow is implemented; internal document ingestion and grounded RAG are implemented; opt-in authenticated chat API is implemented; no public upload API is exposed. See [identity setup](docs/identity.md) for PostgreSQL migrations and provisioning.
 
 ## Local setup (no Docker)
 
@@ -37,3 +37,5 @@ On Windows, activate with `.venv\Scripts\activate` and use `copy .env.example .e
 Use original authorized business databases, keep application data separate, never commit credentials or private documents, preserve user intent, and do not hardcode business question mappings. The 99% accuracy goal is an acceptance target, not a measured result.
 
 - Operational telemetry and Redis limits: [docs/observability.md](docs/observability.md)
+
+- CI and deployment gates: [docs/production-readiness.md](docs/production-readiness.md)
