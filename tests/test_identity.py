@@ -112,3 +112,23 @@ def test_missing_config_fails_closed():
     with TestClient(create_app(settings)) as client:
         assert client.get("/health/ready").status_code == 503
         assert login(client).status_code == 503
+
+
+def test_invalid_payload_does_not_echo_password(setup):
+    client, *_ = setup
+    sensitive = "do-not-echo-this-password"
+    response = client.post("/auth/login", json={"username": "alpha", "password": {"secret": sensitive}})
+    assert response.status_code == 422
+    assert sensitive not in response.text
+
+
+def test_resource_env_precedence(setup, monkeypatch, tmp_path):
+    _, factory, _, au, _, _ = setup
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("BUSINESS_DB_ALPHA_URL", raising=False)
+    (tmp_path / ".env").write_text("BUSINESS_DB_ALPHA_URL=mysql+pymysql://readonly:fake@local/db\n")
+    with factory() as db:
+        ctx = resolve_context(db, au)
+        assert resolve_database_url(db, ctx).host == "local"
+        monkeypatch.setenv("BUSINESS_DB_ALPHA_URL", "mysql+pymysql://readonly:fake@override/db")
+        assert resolve_database_url(db, ctx).host == "override"

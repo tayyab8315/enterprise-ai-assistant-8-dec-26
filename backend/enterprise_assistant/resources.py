@@ -3,6 +3,7 @@ import os
 import re
 from collections.abc import Mapping
 
+from dotenv import dotenv_values
 from sqlalchemy import select
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import Session
@@ -29,7 +30,10 @@ def resolve_database_url(db: Session, context: TenantContext,
         raise AuthorizationFailed()
     if not ENV_PATTERN.fullmatch(row.database_url_env):
         raise ResourceUnavailable("Invalid secret reference")
-    value = (os.environ if environment is None else environment).get(row.database_url_env)
+    if environment is None:
+        # Process environment (including Codespaces secrets) wins over local .env.
+        environment = {**dotenv_values('.env', interpolate=False), **os.environ}
+    value = environment.get(row.database_url_env)
     if not value:
         raise ResourceUnavailable("Business connection not configured")
     try:

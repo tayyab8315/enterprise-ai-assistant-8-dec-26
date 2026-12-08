@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -35,6 +36,11 @@ def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
     app.state.token_service = tokens
     app.include_router(router)
 
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request, exc):
+        # Do not return submitted values or exception context (may contain secrets).
+        return JSONResponse(status_code=422, content={"detail": "Invalid request"})
+
     @app.exception_handler(SQLAlchemyError)
     async def database_error(request, exc):
         return JSONResponse(status_code=503, content={"detail": "Application database unavailable"})
@@ -50,8 +56,8 @@ def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
             return JSONResponse(status_code=503, content={"status": "not_ready"})
         try:
             with factory() as db:
-                db.execute(text("SELECT 1 FROM tenants WHERE 1=0"))
-                db.execute(text("SELECT 1 FROM login_sessions WHERE 1=0"))
+                for table in ("tenants", "tenant_resources", "roles", "users", "login_sessions"):
+                    db.execute(text(f"SELECT 1 FROM {table} WHERE 1=0"))
         except SQLAlchemyError:
             return JSONResponse(status_code=503, content={"status": "not_ready"})
         return {"status": "ready", "scope": "identity"}

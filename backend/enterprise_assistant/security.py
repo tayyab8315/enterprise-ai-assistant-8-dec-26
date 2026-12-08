@@ -46,6 +46,7 @@ def password_matches(encoded: str, password: str) -> bool:
 def resolve_context(db: Session, user_id: UUID) -> TenantContext:
     statement = (
         select(User, Tenant, Role, TenantResources)
+        .select_from(User)
         .join(Tenant, Tenant.id == User.tenant_id)
         .join(Role, (Role.id == User.role_id) & (Role.tenant_id == User.tenant_id))
         .join(TenantResources, TenantResources.tenant_id == User.tenant_id)
