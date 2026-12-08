@@ -1,5 +1,5 @@
 """Content-free operational records. Never serialize request or model payloads."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 import re
 from sqlalchemy import DateTime, Integer, String, JSON, Uuid, select
@@ -12,7 +12,7 @@ class OperationEvent(Base):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     tenant_id: Mapped[UUID] = mapped_column(Uuid, index=True)
     user_id: Mapped[UUID] = mapped_column(Uuid)
-    created_at: Mapped[object] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     action: Mapped[str] = mapped_column(String(80))
     details: Mapped[dict] = mapped_column(JSON)
 
@@ -22,7 +22,7 @@ def safe_identifier(value):
 
 
 def usage(attempts):
-    return [{"provider": safe_identifier(a.provider), "model": safe_identifier(a.requested_model),
+    return [{"provider": safe_identifier(a.provider), "model": safe_identifier(a.requested_model), "actual_model": safe_identifier(a.actual_model),
              "status": safe_identifier(a.status), "elapsed_ms": a.elapsed_ms,
              "input_tokens": a.input_tokens, "output_tokens": a.output_tokens,
              "total_tokens": a.total_tokens, "reported_cost": a.reported_cost} for a in attempts]

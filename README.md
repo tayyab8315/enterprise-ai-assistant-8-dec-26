@@ -35,3 +35,5 @@ On Windows, activate with `.venv\Scripts\activate` and use `copy .env.example .e
 
 ## Rules
 Use original authorized business databases, keep application data separate, never commit credentials or private documents, preserve user intent, and do not hardcode business question mappings. The 99% accuracy goal is an acceptance target, not a measured result.
+
+- Operational telemetry and Redis limits: [docs/observability.md](docs/observability.md)

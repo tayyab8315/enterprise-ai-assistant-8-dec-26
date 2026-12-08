@@ -24,3 +24,5 @@ Next: frontend, admin APIs, observability and deployment/test automation; spread
 Phase 11: responsive React/TypeScript/Vite login and chat UI, memory-only session, metadata history, Markdown, paginated returned rows, charts and fresh CSV requests. Full history replay, upload/admin APIs, SQL/workflow diagnostics, benchmark dashboard and live browser acceptance remain pending.
 
 Phase 12: opt-in tenant admin API and React management interface for ordinary users/roles, company name, reviewed policies and document grants/revocation. Platform provisioning and secrets remain operator-only; audit, upload and live acceptance pending.
+
+Phase 13: content-free chat usage and administrative mutation telemetry, tenant performance summary and Redis rate limits. Detailed node traces, SQL diagnostics, retention, denied-action audits and live integration remain pending.
