@@ -145,7 +145,7 @@ class Compiler:
             name = identifier(node.this)
             alias = alias_name(node.args["alias"]) if node.args.get("alias") else name
             if name in self.ctes:
-                relation = self.ctes[name].alias(quoted_name(alias, True))
+                relation = self.ctes[name] if alias == name else self.ctes[name].alias(quoted_name(alias, True))
             else:
                 if name not in self.grants or name not in self.tables:
                     raise AuthorizationFailed()

@@ -125,3 +125,7 @@ def test_window_uses_authorized_population(sample):
 def test_advanced_shapes_fail_closed(sample, sql):
     with pytest.raises((QueryRejected, AuthorizationFailed)):
         compile_query(sample, sql)
+
+
+def test_cte_explicit_alias_keeps_row_policy(sample):
+    assert run(sample, "WITH x AS (SELECT id, amount FROM fixture_rows) SELECT SUM(t.amount) AS total FROM x t") == [(12,)]

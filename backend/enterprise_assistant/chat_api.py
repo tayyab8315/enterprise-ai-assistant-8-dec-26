@@ -18,7 +18,7 @@ from .memory import DuplicateRequest, create_conversation, live_scope, owned_con
 from .memory_models import Conversation, ConversationTurn
 from .security import AuthenticationFailed, AuthorizationFailed, TokenService
 
-router = APIRouter(prefix="/chat", tags=["chat"])
+router = APIRouter(prefix="/chat", tags=["chat"], dependencies=[Depends(get_token)])
 
 
 class TurnRequest(StrictModel):
