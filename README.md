@@ -1,22 +1,26 @@
 # Enterprise AI Assistant
 
-Domain-independent, multi-tenant enterprise AI assistant using LangGraph, dynamic Text-to-SQL and RAG.
+Domain-independent multi-tenant AI assistant — LangGraph, dynamic Text-to-SQL and RAG.
 
-## Status
-Project initialization. Implementation and acceptance testing are pending.
+**Status: Phase 1 foundation, not production-ready.** Only the liveness API is exposed. The conditional graph and typed contracts are internal; no authentication, real LLM, SQL or document retrieval is implemented yet.
 
-## Requirements baseline
-Enterprise AI Assistant — Complete Project Requirements (v1.0, 30 sections).
+## Local setup (no Docker)
 
-## Core principles
-- Server-enforced tenant isolation and authorization.
-- Dynamic, domain-independent intelligence and approved business metadata.
-- Multilingual intent routing and persistent conversation context.
-- Read-only SQL, semantic verification and evidence-grounded responses.
-- Configurable OpenRouter and Gemini providers, bounded retries and request budgets.
-- No hardcoded business question-to-SQL mappings.
+Python 3.11 or newer:
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[dev]'
+cp .env.example .env
+uvicorn enterprise_assistant.main:app --reload
+```
 
-## Required stack
-Python, FastAPI, LangGraph, SQLAlchemy, SQLGlot, MariaDB/MySQL, PostgreSQL, Qdrant, Redis, Pydantic, Alembic, React, TypeScript, Vite, Pytest and GitHub Actions.
+On Windows, activate with `.venv\Scripts\activate` and use `copy .env.example .env`.
 
-The 99% accuracy goal is an acceptance benchmark target, not a measured result. Do not commit credentials, original business database dumps or confidential documents.
+- Liveness: `GET /health/live`
+- Tests: `python -m pytest`
+- Architecture: [docs/architecture.md](docs/architecture.md)
+- Requirements coverage: [docs/requirements-traceability.md](docs/requirements-traceability.md)
+
+## Rules
+Use original authorized business databases, keep application data separate, never commit credentials or private documents, preserve user intent, and do not hardcode business question mappings. The 99% accuracy goal is an acceptance target, not a measured result.

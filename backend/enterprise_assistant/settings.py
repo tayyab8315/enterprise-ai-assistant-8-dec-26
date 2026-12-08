@@ -1,0 +1,21 @@
+from typing import Literal
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_env: Literal["development", "test", "production"] = "development"
+    openrouter_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    openrouter_model: str = ""
+    gemini_model: str = ""
+    application_database_url: SecretStr | None = None
+    qdrant_url: str = ""
+    qdrant_api_key: SecretStr | None = None
+    redis_url: SecretStr | None = None
+    request_timeout_seconds: int = Field(default=30, ge=1, le=300)
+    max_llm_calls: int = Field(default=6, ge=1, le=30)
+    max_repair_attempts: int = Field(default=2, ge=0, le=5)
