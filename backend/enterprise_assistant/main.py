@@ -1,17 +1,60 @@
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
 
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from .auth_api import router
+from .database import application_engine, session_factory
+from .security import TokenService
 from .settings import Settings
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
     settings = settings or Settings()
-    app = FastAPI(title="Enterprise AI Assistant", version="0.1.0",
+    engine = application_engine(settings) if factory is None else None
+    if engine is not None:
+        factory = session_factory(engine)
+    secret = settings.jwt_secret.get_secret_value() if settings.jwt_secret else ""
+    tokens = TokenService(secret, settings.jwt_ttl_minutes) if secret else None
+
+    @asynccontextmanager
+    async def lifespan(app):
+        try:
+            yield
+        finally:
+            if engine is not None:
+                engine.dispose()
+
+    app = FastAPI(title="Enterprise AI Assistant", version="0.2.0",
                   docs_url=None if settings.app_env == "production" else "/docs",
-                  redoc_url=None)
-    # No chat or business endpoints until authentication and authorization exist.
+                  openapi_url=None if settings.app_env == "production" else "/openapi.json",
+                  redoc_url=None, lifespan=lifespan)
+    app.state.session_factory = factory
+    app.state.token_service = tokens
+    app.include_router(router)
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_error(request, exc):
+        return JSONResponse(status_code=503, content={"detail": "Application database unavailable"})
+
     @app.get("/health/live")
     def live():
         return {"status": "alive"}
+
+    @app.get("/health/ready")
+    def ready():
+        # Readiness is for this phase only, not business retrieval readiness.
+        if factory is None or tokens is None:
+            return JSONResponse(status_code=503, content={"status": "not_ready"})
+        try:
+            with factory() as db:
+                db.execute(text("SELECT 1 FROM tenants WHERE 1=0"))
+                db.execute(text("SELECT 1 FROM login_sessions WHERE 1=0"))
+        except SQLAlchemyError:
+            return JSONResponse(status_code=503, content={"status": "not_ready"})
+        return {"status": "ready", "scope": "identity"}
 
     return app
 

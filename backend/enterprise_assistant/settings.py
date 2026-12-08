@@ -19,3 +19,6 @@ class Settings(BaseSettings):
     request_timeout_seconds: int = Field(default=30, ge=1, le=300)
     max_llm_calls: int = Field(default=6, ge=1, le=30)
     max_repair_attempts: int = Field(default=2, ge=0, le=5)
+
+    jwt_secret: SecretStr | None = None
+    jwt_ttl_minutes: int = Field(default=30, ge=1, le=120)
