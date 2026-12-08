@@ -55,6 +55,7 @@ export function ResultView({turn}:{turn:Turn}) {
       img:({alt})=><span>{alt || 'Image omitted'}</span>,
       input:()=>null,
     }}>{r.answer}</Markdown>:<p>{statusLabels[r.status] ?? 'No response'}. {r.error_code&&<code>{r.error_code}</code>}</p>}
+    {turn.diagnostics&&<details><summary>Execution summary</summary><p>Workflow: {turn.route} · {turn.diagnostics.elapsed_ms} ms · {turn.diagnostics.model_calls} model calls</p><p className="muted small">Request-level summary, not individual node timings.</p></details>}
     <Table result={r}/>
     {!!r.analysis_metrics.length&&<div className="metrics">{r.analysis_metrics.map(([label,value],i)=><div key={i}><span>{label}</span><strong>{value}</strong></div>)}</div>}
     {r.chart&&<Chart chart={r.chart}/>}

@@ -15,5 +15,5 @@ export interface Result {
   analysis_metrics: [string, string][]
   chart: ChartData | null
 }
-export interface Turn { request_id: string; conversation_id: string; route: string; language: string | null; result: Result }
+export interface Turn { request_id: string; conversation_id: string; route: string; language: string | null; result: Result; diagnostics?: {elapsed_ms:number;model_calls:number} }
 export interface Message { id: string; question: string; turn?: Turn; error?: string; exported?: string }

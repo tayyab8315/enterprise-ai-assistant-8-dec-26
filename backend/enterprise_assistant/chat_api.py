@@ -6,7 +6,7 @@ from io import StringIO
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
 from pydantic import Field
 from sqlalchemy import select, func
 from sqlalchemy.exc import OperationalError
@@ -103,18 +103,24 @@ def conversations(db: Session = Depends(get_db), tenant: TenantContext = Depends
 
 @router.get("/conversations/{conversation_id}/turns")
 def history(conversation_id: UUID, db: Session = Depends(get_db),
-            tenant: TenantContext = Depends(current_context)):
+            tenant: TenantContext = Depends(current_context),
+            before: int | None = Query(default=None, ge=1), limit: int = Query(default=50, ge=1, le=100)):
     try:
         scope = live_scope(db, tenant)
         owned_conversation(db, tenant, conversation_id)
         boundary = current_boundary(db, tenant, conversation_id, scope)
-        rows = db.scalars(select(ConversationTurn).where(
+        statement = select(ConversationTurn).where(
             ConversationTurn.conversation_id == conversation_id,
             ConversationTurn.tenant_id == tenant.tenant_id,
             ConversationTurn.user_id == tenant.user_id,
             ConversationTurn.authorization_scope == scope,
             ConversationTurn.sequence > boundary
-        ).order_by(ConversationTurn.sequence.desc()).limit(100)).all()
+        )
+        if before is not None:
+            statement = statement.where(ConversationTurn.sequence < before)
+        rows = db.scalars(statement.order_by(ConversationTurn.sequence.desc()).limit(limit + 1)).all()
+        has_more = len(rows) > limit
+        rows = rows[:limit]
         # Persisted results are historical snapshots. Current row ownership and
         # document content can change; do not serve them again from history.
         # User questions are also withheld here to avoid replay of sensitive
@@ -125,7 +131,8 @@ def history(conversation_id: UUID, db: Session = Depends(get_db),
                  for row in reversed(rows)]
         if live_scope(db, tenant) != scope:
             raise AuthorizationFailed()
-        return {"conversation_id": conversation_id, "turns": turns}
+        return {"conversation_id": conversation_id, "turns": turns,
+                "next_before": rows[-1].sequence if has_more else None}
     except (AuthorizationFailed, AuthenticationFailed):
         raise denied() from None
 
@@ -147,14 +154,16 @@ def ask(conversation_id: UUID, body: TurnRequest, request: Request,
         if live_scope(db, tenant) != scope:
             raise AuthorizationFailed()
         result = outcome.result
-        chat_event(db, tenant, outcome, _attempts, round((monotonic()-started)*1000))
+        elapsed_ms = round((monotonic()-started)*1000)
+        chat_event(db, tenant, outcome, _attempts, elapsed_ms)
         db.commit()
         if body.response_format == "csv":
             return export_csv(result)
         # No internal prompts, raw SQL, provider traces, checkpoint IDs or keys.
         return {"request_id": body.request_id, "conversation_id": conversation_id,
                 "route": outcome.route, "language": outcome.intent.language if outcome.intent else None,
-                "result": browser_result(result)}
+                "result": browser_result(result),
+                "diagnostics": {"elapsed_ms": elapsed_ms, "model_calls": len(_attempts)} }
     except (AuthorizationFailed, AuthenticationFailed):
         db.rollback()
         raise denied() from None

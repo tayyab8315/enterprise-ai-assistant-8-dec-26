@@ -255,3 +255,19 @@ def replace_document_roles(id: UUID, body: DocumentRoles, db: Session = Depends(
 def performance(db: Session = Depends(get_db), ctx: TenantContext = Depends(admin_context)):
     lock_tenant(db, ctx)
     return summarize(recent_events(db, ctx))
+
+
+@router.get("/catalog")
+def authorized_catalog(request: Request, db: Session = Depends(get_db), ctx: TenantContext = Depends(admin_context)):
+    # Administrator status never bypasses the caller's own business grants.
+    from .resources import ResourceUnavailable
+    from .security import require_permission
+    try:
+        require_permission(ctx, "database:read")
+        require_permission(ctx, "metadata:read")
+        result = request.app.state.catalog_service.get(db, ctx, refresh=True)
+        return result.model_dump(mode="json")
+    except (AuthenticationFailed, AuthorizationFailed):
+        raise HTTPException(403, "Access denied") from None
+    except ResourceUnavailable:
+        raise HTTPException(503, "Catalog unavailable") from None
