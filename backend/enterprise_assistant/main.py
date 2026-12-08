@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -9,6 +10,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from .auth_api import router
 from .business_pool import BusinessPools
 from .catalog import CatalogService
+from .intent_service import IntentService
+from .llm_gateway import ModelGateway
+from .prompts import load_prompts
 from .database import application_engine, session_factory
 from .security import TokenService
 from .settings import Settings
@@ -25,16 +29,22 @@ def create_app(settings: Settings | None = None, *, factory=None) -> FastAPI:
     pools = BusinessPools()
     catalog = CatalogService(pools)
 
+    prompts = load_prompts(settings.intent_prompt_file)
+
     @asynccontextmanager
     async def lifespan(app):
         try:
-            yield
+            with httpx.Client(trust_env=False, follow_redirects=False,
+                              limits=httpx.Limits(max_connections=20, max_keepalive_connections=10)) as client:
+                app.state.intent_service = IntentService(ModelGateway.from_settings(settings, client),
+                    prompts, repair_attempts=settings.max_repair_attempts)
+                yield
         finally:
             pools.close()
             if engine is not None:
                 engine.dispose()
 
-    app = FastAPI(title="Enterprise AI Assistant", version="0.3.0",
+    app = FastAPI(title="Enterprise AI Assistant", version="0.4.0",
                   docs_url=None if settings.app_env == "production" else "/docs",
                   openapi_url=None if settings.app_env == "production" else "/openapi.json",
                   redoc_url=None, lifespan=lifespan)

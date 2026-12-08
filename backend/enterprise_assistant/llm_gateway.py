@@ -91,8 +91,10 @@ def _http_failure(status: int):
         return ModelFailure("provider_billing", fallback=True)
     if status == 429:
         return ModelFailure("provider_rate_limit", fallback=True)
-    if status in (401, 403):
+    if status == 401:
         return ModelFailure("provider_credentials", fallback=True)
+    if status == 403:
+        return ModelFailure("provider_forbidden")
     if status in (408, 409, 425) or status >= 500:
         return ModelFailure("provider_unavailable", fallback=True)
     return ModelFailure("provider_request_rejected")
@@ -197,7 +199,11 @@ class ModelGateway:
             data = response.json()
             if target.provider == "openrouter":
                 if "error" in data:
-                    return "", None, usage, ModelFailure("provider_unavailable", fallback=True)
+                    error = data["error"]
+                    code = error.get("code") if isinstance(error, dict) else None
+                    # Unknown embedded errors are not safe to retry across providers.
+                    failure = _http_failure(code) if type(code) is int else ModelFailure("provider_request_rejected")
+                    return "", None, usage, failure
                 actual = data.get("model")
                 u = data.get("usage") or {}
                 usage = (_count(u.get("prompt_tokens")), _count(u.get("completion_tokens")),

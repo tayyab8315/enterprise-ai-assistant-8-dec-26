@@ -85,3 +85,13 @@ def test_unknown_usage_not_fabricated():
         with pytest.raises(ModelFailure, match="provider_rate_limit"):
             g.structured(system="Router", user="Question", schema=Intent, budget=b)
     assert b.attempts[0].total_tokens is None
+
+
+def test_embedded_forbidden_does_not_fallback():
+    b = budget()
+    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"error": {"code": 403}}))) as client:
+        g = ModelGateway(client, (ModelTarget("openrouter", "provider/model", "fake"),
+                                  ModelTarget("gemini", "gemini-test", "fake2")))
+        with pytest.raises(ModelFailure, match="provider_forbidden"):
+            g.structured(system="Router", user="Question", schema=Intent, budget=b)
+    assert len(b.attempts) == 1
