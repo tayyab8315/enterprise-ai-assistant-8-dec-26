@@ -381,6 +381,8 @@ class Compiler:
         group = tree.args.get("group")
         if group is not None:
             only(group, "expressions")
+            if any(isinstance(v, exp.Literal) for v in group.expressions):
+                reject("ordinal_group_unsupported")
             stmt = stmt.group_by(*(self.expression(v, labels=True) for v in group.expressions))
         order = tree.args.get("order")
         if order is not None:
