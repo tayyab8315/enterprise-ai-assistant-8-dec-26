@@ -46,6 +46,10 @@ def resolve_patch(intent: Intent, patch: ContextPatch, history: tuple[HistoryTur
         raise ContextConflict("unknown_context_reference")
     if intent.context_action == "clarification_answer" and base.status != "clarification":
         raise ContextConflict("no_pending_clarification")
+    if base.intent.kind in {IntentKind.CONVERSATION, IntentKind.OUT_OF_SCOPE} and intent.kind not in {IntentKind.CONVERSATION, IntentKind.OUT_OF_SCOPE}:
+        raise ContextConflict("non_task_context_reference")
+    if intent.context_action == "clarification_answer" and not base.clarification:
+        raise ContextConflict("missing_clarification_question")
     # New output language is never inherited. All semantic fields not explicitly
     # changed must match the selected base; reject contradictions rather than
     # silently dispatch a rewritten question with mismatched structured filters.

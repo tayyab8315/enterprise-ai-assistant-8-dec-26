@@ -141,3 +141,46 @@ def test_permission_change_excludes_previous_history(system):
         db.commit()
         changed = resolve_context(db, alpha.user_id)
         assert relevant_history(db, changed, cid, live_scope(db, changed)) == ()
+
+
+def test_retrieval_clarification_survives_restart(system):
+    engine, alpha, _, cid, gateway, _, service = system
+    gateway.outputs = [Decision(intent=initial())]
+    with Session(engine) as db:
+        ask(db, service(), alpha, cid, "Count staff",
+            handlers={initial().kind: lambda *args: WorkflowResult(status="clarification", answer="Which status?")})
+        h = relevant_history(db, alpha, cid, live_scope(db, alpha))[0]
+        assert h.clarification == "Which status?"
+        assert h.status == "clarification"
+    next_intent = initial().model_copy(update={"context_action":"clarification_answer",
+        "language":"roman-urdu","resolved_question":"Count all staff","filters":()})
+    gateway.outputs = [Decision(intent=next_intent, patch={"base_turn_id":h.turn_id,
+        "changed_fields":["filters"]}), ContextReview(approved=True)]
+    with Session(engine) as db:
+        _, result = ask(db, service(), alpha, cid, "Sab staff",
+            handlers={initial().kind: lambda *args: WorkflowResult(status="ok",answer="Fixture result")})
+        assert result.intent == next_intent and result.result.status == "ok"
+
+
+@pytest.mark.parametrize("question,language", [
+    ("mny total pochy", "roman-urdu"),
+    ("I meant the total", "en"),
+    ("میرا مطلب کل تعداد ہے", "ur"),
+    ("أقصد العدد الإجمالي", "ar"),
+])
+def test_multilingual_total_correction_contract(system, question, language):
+    engine, alpha, _, cid, gateway, _, service = system
+    gateway.outputs = [Decision(intent=initial())]
+    with Session(engine) as db:
+        ask(db, service(), alpha, cid, "How many active staff?")
+        base = db.scalar(select(ConversationTurn)).id
+    candidate = initial().model_copy(update={"context_action":"correction","language":language,
+        "resolved_question":"Count all staff","filters":()})
+    gateway.outputs = [Decision(intent=candidate,patch={"base_turn_id":base,"changed_fields":["filters"]}),
+        ContextReview(approved=True)]
+    with Session(engine) as db:
+        _, result = ask(db, service(), alpha, cid, question,
+            handlers={initial().kind: lambda q,i,t: WorkflowResult(status="ok",answer="Fixture result")})
+        assert result.question.text == question
+        assert result.intent == candidate
+        assert result.result.status == "ok"

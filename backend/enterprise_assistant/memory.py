@@ -79,7 +79,7 @@ def relevant_history(db: Session, tenant: TenantContext, conversation_id: UUID, 
         # The scope includes current visible document versions.
         # Prior retrieved answers are never provided to the model for any source.
         candidates.append(HistoryTurn(turn_id=row.id, question=row.question, intent=intent,
-                          status=status, clarification=intent.clarification if status == "clarification" else None))
+                          status=status, clarification=(intent.clarification or row.result.get("answer")) if status == "clarification" else None))
     # Keep recent turns and one task anchor per kind; small talk must not evict
     # every business topic. This is bounded recency/topic selection, not vector search.
     priority = candidates[:min(4, max_turns)]
