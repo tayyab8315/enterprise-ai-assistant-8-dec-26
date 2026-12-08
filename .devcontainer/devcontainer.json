@@ -1,0 +1,34 @@
+{
+  "name": "Enterprise AI Assistant",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.11-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    }
+  },
+  "postCreateCommand": "bash scripts/codespace-setup.sh",
+  "postStartCommand": "bash scripts/codespace-services.sh",
+  "forwardPorts": [
+    5173
+  ],
+  "portsAttributes": {
+    "3306": {
+      "onAutoForward": "ignore"
+    },
+    "5173": {
+      "label": "Private development UI",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    },
+    "5432": {
+      "onAutoForward": "ignore"
+    },
+    "6379": {
+      "onAutoForward": "ignore"
+    },
+    "8000": {
+      "onAutoForward": "ignore"
+    }
+  },
+  "remoteUser": "vscode"
+}

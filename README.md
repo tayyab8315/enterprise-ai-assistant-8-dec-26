@@ -41,3 +41,5 @@ Use original authorized business databases, keep application data separate, neve
 - CI and deployment gates: [docs/production-readiness.md](docs/production-readiness.md)
 
 - Final acceptance and native deployment templates: [docs/final-acceptance.md](docs/final-acceptance.md)
+
+- Private Codespaces setup and benchmark: [docs/codespaces.md](docs/codespaces.md)
