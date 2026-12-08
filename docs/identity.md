@@ -16,7 +16,7 @@ python -m enterprise_assistant.provision --slug example --name "Example" --usern
 
 The CLI creates the tenant, role, resource mapping and initial user atomically. Usernames are globally unique and normalized. This phase supports one tenant per user account. A future membership model is needed if a single account must select multiple authorized companies.
 
-6. Set the registered BUSINESS_DB_*_URL in the server process environment or local .env file (process environment takes precedence). The resolver accepts only registered MySQL/MariaDB driver URLs; no connection or query execution occurs yet. Business accounts must be provisioned read-only independently.
+6. Set the registered BUSINESS_DB_*_URL in the server process environment or local .env file (.env takes precedence). The resolver accepts only registered MySQL/MariaDB driver URLs; no connection or query execution occurs yet. Business accounts must be provisioned read-only independently.
 7. Run uvicorn enterprise_assistant.main:app --reload.
 
 ## API

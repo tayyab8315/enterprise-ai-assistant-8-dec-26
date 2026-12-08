@@ -7,6 +7,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
+    @classmethod
+    def settings_customise_sources(cls, settings_cls, init_settings, env_settings, dotenv_settings, file_secret_settings):
+        # Explicit constructor arguments (tests/operator code) remain highest priority.
+        # Local configuration wins over injected environment variables.
+        return init_settings, dotenv_settings, env_settings, file_secret_settings
+
     app_env: Literal["development", "test", "production"] = "development"
     openrouter_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None

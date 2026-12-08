@@ -4,7 +4,7 @@ Create a Codespace from main. The devcontainer installs Python/Node dependencies
 
 ## Private database and model
 
-Configure OPENROUTER_API_KEY in GitHub Codespaces Secrets for this repository and OPENROUTER_MODEL as an approved model ID in the local .env or environment. Restart the Codespace if needed for secrets to appear. Never commit the key. Upload the original SQL file privately into data/ (ignored by Git). Review the dump for CREATE DATABASE, USE, DEFINER and other privileged statements before importing. The following command assumes it targets business_local and has no incompatible database directives:
+Set OPENROUTER_API_KEY and OPENROUTER_MODEL directly in the repository-root local .env. Codespaces Secrets are not required. The local file takes precedence over process environment variables; missing keys can still fall back to the environment for deployment compatibility. Restart the backend after editing .env. Never commit the key or .env. See .env.example for all supported settings. Upload the original SQL file privately into data/ (ignored by Git). Review the dump for CREATE DATABASE, USE, DEFINER and other privileged statements before importing. The following command assumes it targets business_local and has no incompatible database directives:
 
 ```bash
 sudo mariadb business_local < data/a_ashfaque.sql

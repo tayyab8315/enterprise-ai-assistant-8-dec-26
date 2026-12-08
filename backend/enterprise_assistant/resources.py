@@ -31,8 +31,8 @@ def resolve_database_url(db: Session, context: TenantContext,
     if not ENV_PATTERN.fullmatch(row.database_url_env):
         raise ResourceUnavailable("Invalid secret reference")
     if environment is None:
-        # Process environment (including Codespaces secrets) wins over local .env.
-        environment = {**dotenv_values('.env', interpolate=False), **os.environ}
+        # Local .env wins over process environment, matching Settings.
+        environment = {**os.environ, **dotenv_values('.env', interpolate=False)}
     value = environment.get(row.database_url_env)
     if not value:
         raise ResourceUnavailable("Business connection not configured")
